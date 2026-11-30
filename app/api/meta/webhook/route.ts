@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { extractFormAnswers } from '@/lib/leads/meta-form-answers';
+import { createNotification } from '@/lib/notifications/in-app';
 
 // Never evaluate this route at build time — it needs runtime env for Supabase.
 export const dynamic = 'force-dynamic';
@@ -156,6 +157,25 @@ async function processLead(value: MetaLeadValue): Promise<string> {
 
   if (!inserted) {
     return `duplicate:${leadgen_id}`;
+  }
+
+  // Ring the owner's bell (Mido, 2026-11-30): form leads had no notification,
+  // so Reem/Mona only saw them by opening ليداتي. Type 'assignment' is not in
+  // MUTED_TYPES (lead_intake / meta_lead stay muted for the whole team).
+  // Best-effort: the lead is already saved, so a failed bell must not 500 the
+  // webhook and make Meta retry.
+  if (picked?.user_id) {
+    const detail = [answers.project_description, answers.project_capacity, answers.region]
+      .filter(Boolean)
+      .join(' · ');
+    try {
+      await createNotification(picked.user_id, detail ? `${name} — ${detail}` : name, inserted.id, {
+        type: 'assignment',
+        title: '🎯 ليد جديد من فورم ميتا',
+      });
+    } catch (e) {
+      console.error('[meta-webhook] new-lead bell failed', e);
+    }
   }
 
   return `inserted:${leadgen_id}`;
