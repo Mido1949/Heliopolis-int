@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
+import { extractFormAnswers } from '@/lib/leads/meta-form-answers';
 
 // Never evaluate this route at build time — it needs runtime env for Supabase.
 export const dynamic = 'force-dynamic';
@@ -108,6 +109,8 @@ async function processLead(value: MetaLeadValue): Promise<string> {
   const name = get('full_name') || get('name') || 'Meta Lead';
   const phone = get('phone_number') || get('phone') || '';
   const email = get('email') || null;
+  // Custom answers (city, project type, unit count) — same fields the WhatsApp bot fills.
+  const answers = extractFormAnswers(field_data);
 
   console.log('[meta-webhook processLead] leadgen_id:', leadgen_id);
   console.log('[meta-webhook processLead] extracted — name:', name, '| phone:', phone, '| email:', email);
@@ -130,6 +133,7 @@ async function processLead(value: MetaLeadValue): Promise<string> {
         name,
         phone,
         email,
+        ...answers,
         source: 'Meta',
         status: 'New',
         assigned_to: null,
