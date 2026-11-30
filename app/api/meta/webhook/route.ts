@@ -119,8 +119,12 @@ async function processLead(value: MetaLeadValue): Promise<string> {
   console.log('[meta-webhook processLead] SERVICE_KEY set:', !!process.env.SUPABASE_SERVICE_ROLE_KEY);
 
   // New form leads go to CS first (Reem, Mona), same rule as WhatsApp (2026-11-15).
+  // The Higher-intent form splits 75% Reem / 25% Mona (2026-11-30); the DB
+  // function falls back to pick_new_lead_owner() for every other form.
   // A failed pick leaves the lead unassigned rather than dropping it.
-  const { data: pickData, error: pickErr } = await getSupabase().rpc('pick_new_lead_owner');
+  const { data: pickData, error: pickErr } = await getSupabase().rpc('pick_lead_owner_for_form', {
+    p_form_id: form_id ?? null,
+  });
   if (pickErr) console.error('[meta-webhook] pick owner failed', pickErr);
   const picked = (Array.isArray(pickData) ? pickData[0] : pickData) as { user_id: string; team: string } | null;
 
