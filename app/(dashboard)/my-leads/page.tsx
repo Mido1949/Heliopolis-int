@@ -106,6 +106,22 @@ export default function MyLeadsPage() {
       render: (phone) => phone || <Text type="secondary">—</Text>,
     },
     {
+      title: 'المشروع',
+      key: 'project',
+      width: 180,
+      render: (_, record) =>
+        record.project_description || record.project_capacity ? (
+          <div>
+            <div>{record.project_description || '—'}</div>
+            {record.project_capacity && (
+              <Text type="secondary" style={{ fontSize: 12 }}>{record.project_capacity} وحدة</Text>
+            )}
+          </div>
+        ) : (
+          <Text type="secondary">—</Text>
+        ),
+    },
+    {
       title: 'المرحلة',
       dataIndex: 'pipeline_stage',
       key: 'pipeline_stage',

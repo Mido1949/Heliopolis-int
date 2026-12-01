@@ -629,6 +629,21 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
                     <Text strong>{lead.assigned_user.name}</Text>
                   </div>
                 )}
+                {/* What the customer asked about (form / WhatsApp answers), so the
+                    owner knows before calling (Reem, 2026-12-01). */}
+                {(lead.project_description || lead.project_capacity || lead.region) && (
+                  <Descriptions column={1} size="small" bordered className="mb-4" title="طلب العميل">
+                    {lead.project_description && (
+                      <Descriptions.Item label="نوع المشروع">{lead.project_description}</Descriptions.Item>
+                    )}
+                    {lead.project_capacity && (
+                      <Descriptions.Item label="عدد الغرف/الوحدات">{lead.project_capacity}</Descriptions.Item>
+                    )}
+                    {lead.region && (
+                      <Descriptions.Item label="المدينة">{lead.region}</Descriptions.Item>
+                    )}
+                  </Descriptions>
+                )}
                 <div data-tour="lead-details">
                 <Descriptions column={1} size="small" bordered className="mb-6">
                   <Descriptions.Item label="مرحلة القمع (Pipeline Stage)">
