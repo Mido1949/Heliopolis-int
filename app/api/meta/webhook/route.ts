@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { extractFormAnswers } from '@/lib/leads/meta-form-answers';
+import { fetchMetaLead } from '@/lib/leads/meta-lead-fetch';
 import { createNotification } from '@/lib/notifications/in-app';
 
 // Never evaluate this route at build time — it needs runtime env for Supabase.
@@ -100,9 +101,32 @@ function verifySignature(body: string, signature: string | null): boolean {
 }
 
 async function processLead(value: MetaLeadValue): Promise<string> {
-  const { leadgen_id, form_id, field_data = [] } = value;
+  const { leadgen_id } = value;
+  let form_id = value.form_id;
+  let field_data = value.field_data ?? [];
 
   if (!leadgen_id) return 'skipped:no_id';
+
+  // Real Meta webhooks carry ids only; the answers come from the Graph API
+  // (2026-12-01: 42 form leads never reached the CRM). Test payloads from the
+  // Meta dashboard may include field_data, so only fetch when it's missing.
+  let fetchNote: string | null = null;
+  if (field_data.length === 0) {
+    const fetched = await fetchMetaLead(leadgen_id, process.env.META_PAGE_ACCESS_TOKEN);
+    if (fetched.ok) {
+      field_data = fetched.lead.field_data;
+      form_id = form_id || fetched.lead.form_id || undefined;
+    } else if (fetched.reason === 'no_token') {
+      // Save the lead anyway so its owner gets the bell and can find it in
+      // Meta's Leads Center, rather than losing it.
+      console.error('[meta-webhook] META_PAGE_ACCESS_TOKEN not set — saving lead without details');
+      fetchNote = `تفاصيل الليد (الاسم والرقم) في Meta Leads Center — Lead ID ${leadgen_id}`;
+    } else {
+      // Transient Meta/network failure: 500 so Meta retries the webhook.
+      console.error('[meta-webhook] Graph lead fetch failed', fetched.reason, fetched.detail);
+      return `error:${leadgen_id}`;
+    }
+  }
 
   const get = (key: string) =>
     field_data.find((f) => f.name === key)?.values?.[0] ?? '';
@@ -112,6 +136,7 @@ async function processLead(value: MetaLeadValue): Promise<string> {
   const email = get('email') || null;
   // Custom answers (city, project type, unit count) — same fields the WhatsApp bot fills.
   const answers = extractFormAnswers(field_data);
+  if (fetchNote) answers.notes = answers.notes ? `${fetchNote}\n${answers.notes}` : fetchNote;
 
   console.log('[meta-webhook processLead] leadgen_id:', leadgen_id);
   console.log('[meta-webhook processLead] extracted — name:', name, '| phone:', phone, '| email:', email);
