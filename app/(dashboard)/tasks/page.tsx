@@ -9,6 +9,7 @@ import {
 import {
   PlusOutlined, EditOutlined, DeleteOutlined,
   ClockCircleOutlined, ExclamationCircleOutlined, WhatsAppOutlined,
+  EyeOutlined, RollbackOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { createClient } from '@/lib/supabase/client';
@@ -21,7 +22,7 @@ import dayjs from 'dayjs';
 const { Title, Text } = Typography;
 
 export default function TasksPage() {
-  const { isStaff, user, profile } = useAuth();
+  const { isStaff: myIsStaff, isAdmin, user, profile: myProfile } = useAuth();
   const supabase = createClient();
   const router = useRouter();
 
@@ -43,7 +44,20 @@ export default function TasksPage() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [leadDrawerOpen, setLeadDrawerOpen] = useState(false);
 
+  // Admins can open any team member's Tasks screen exactly as that person
+  // sees it (same queries, same layout), read-only. RLS already lets admins
+  // read every task and lead, so the data matches what the rep gets.
+  const [viewAs, setViewAs] = useState<Profile | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const viewing = isAdmin && !!viewAs;
+  const viewUserId = viewing ? viewAs!.id : user?.id;
+  const profile = viewing ? viewAs : myProfile;
+  const isStaff = viewing
+    ? ['admin', 'Manager', 'CS Team Leader', 'Tech Team Leader'].includes(viewAs!.role)
+    : myIsStaff;
+
   const canManage = isStaff;
+  const readOnlyWarn = () => message.info('ده وضع مشاهدة بس — مينفعش تعدّل وانت شايف تاسكات حد تاني');
 
   const fetchProfiles = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('id, name, role').order('name');
@@ -64,22 +78,22 @@ export default function TasksPage() {
   const fetchTasks = useCallback(async () => {
     setLoading(true);
     try {
-      if (user) {
+      if (viewUserId) {
         const [{ data: myData }, { count }, { data: dailyData }] = await Promise.all([
           supabase
             .from('tasks')
             .select('*, assigned_user:profiles!assigned_to(id, name), lead:leads(id, name, phone)')
-            .eq('assigned_to', user.id)
+            .eq('assigned_to', viewUserId)
             .order('due_date', { ascending: true, nullsFirst: false })
             .order('created_at', { ascending: false }),
           supabase
             .from('tasks')
             .select('*', { count: 'exact', head: true })
-            .eq('assigned_to', user.id)
+            .eq('assigned_to', viewUserId)
             .eq('status', 'pending'),
           // Everyone, staff included, gets only the leads they own here; the
           // team's work is in the Team Task Management panel.
-          supabase.rpc('get_daily_tasks', { p_user_id: user.id }),
+          supabase.rpc('get_daily_tasks', { p_user_id: viewUserId }),
         ]);
         setMyTasks((myData || []) as Task[]);
         setPendingCount(count || 0);
@@ -112,7 +126,7 @@ export default function TasksPage() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, user, canManage, isStaff]);
+  }, [supabase, viewUserId, canManage]);
 
   useEffect(() => {
     fetchTasks();
@@ -124,6 +138,7 @@ export default function TasksPage() {
   // RLS hides leads owned by other reps (e.g. the CS call tasks), so say so
   // instead of doing nothing.
   const openLead = async (leadId: string) => {
+    if (viewing) { readOnlyWarn(); return; }
     const { data } = await supabase
       .from('leads')
       .select('*, assigned_user:profiles!leads_assigned_to_user_fkey(id, name)')
@@ -134,6 +149,7 @@ export default function TasksPage() {
   };
 
   const handleStatusChange = async (taskId: string, checked: boolean) => {
+    if (viewing) { readOnlyWarn(); return; }
     const status = checked ? 'done' : 'pending';
     const completedAt = checked ? new Date().toISOString() : null;
 
@@ -151,6 +167,7 @@ export default function TasksPage() {
   };
 
   const handleDelete = async (taskId: string) => {
+    if (viewing) { readOnlyWarn(); return; }
     const { error } = await supabase.from('tasks').delete().eq('id', taskId);
     if (error) {
       message.error('فشل حذف المهمة');
@@ -168,6 +185,7 @@ export default function TasksPage() {
     due_date?: dayjs.Dayjs;
     priority: 'high' | 'medium' | 'low';
   }) => {
+    if (viewing) { readOnlyWarn(); return; }
     const payload = {
       title: values.title,
       description: values.description,
@@ -226,6 +244,7 @@ export default function TasksPage() {
         <span onClick={(e) => e.stopPropagation()}>
           <Checkbox
             checked={done}
+            disabled={viewing}
             onChange={(e) => handleStatusChange(task.id, e.target.checked)}
           />
         </span>
@@ -272,7 +291,7 @@ export default function TasksPage() {
               size="small"
               icon={<WhatsAppOutlined style={{ color: '#25D366' }} />}
               title="فتح الشات"
-              onClick={(e) => { e.stopPropagation(); router.push(`/whatsapp?lead=${task.lead_id}`); }}
+              onClick={(e) => { e.stopPropagation(); if (viewing) { readOnlyWarn(); return; } router.push(`/whatsapp?lead=${task.lead_id}`); }}
             />
           )}
         </div>
@@ -347,7 +366,7 @@ export default function TasksPage() {
       key: 'actions',
       width: 100,
       render: (_: unknown, record: Task) => (
-        <Space>
+        viewing ? <Text type="secondary">—</Text> : <Space>
           <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setEditingTask(record); setModalOpen(true); form.setFieldsValue({ ...record, due_date: record.due_date ? dayjs(record.due_date) : undefined }); }} />
           <Popconfirm
             title="حذف المهمة؟"
@@ -379,6 +398,22 @@ export default function TasksPage() {
 
   return (
     <div className="space-y-4">
+      {/* Admin "view as" banner */}
+      {viewing && (
+        <div className="flex flex-wrap items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3">
+          <EyeOutlined className="text-amber-600 text-lg" />
+          <span className="font-semibold text-amber-900">
+            بتشوف التاسكات زي ما {viewAs!.name} شايفها — مشاهدة بس
+          </span>
+          <Space className="mr-auto">
+            <Button size="small" onClick={() => setPickerOpen(true)}>غيّر الشخص</Button>
+            <Button size="small" type="primary" icon={<RollbackOutlined />} onClick={() => setViewAs(null)}>
+              رجوع لتاسكاتي
+            </Button>
+          </Space>
+        </div>
+      )}
+
       {/* AI Greeting Banner */}
       {profile && (
         <div className="flex items-center gap-4 bg-gradient-to-l from-[#0D2137] to-[#1a3a5c] rounded-xl px-5 py-4 text-white shadow-md">
@@ -420,8 +455,14 @@ export default function TasksPage() {
             {pendingCount} من مهامك معلقة — My Pending Tasks
           </Text>
         </Col>
-        {canManage && (
-          <Col>
+        <Col>
+          <Space>
+            {isAdmin && !viewing && (
+              <Button icon={<EyeOutlined />} onClick={() => setPickerOpen(true)}>
+                شوف تاسكات حد من الفريق
+              </Button>
+            )}
+            {canManage && !viewing && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -430,8 +471,9 @@ export default function TasksPage() {
             >
               مهمة جديدة (New Task)
             </Button>
-          </Col>
-        )}
+            )}
+          </Space>
+        </Col>
       </Row>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -569,6 +611,34 @@ export default function TasksPage() {
           </div>
         )}
       </div>
+
+      {/* Admin: pick whose Tasks screen to view */}
+      {isAdmin && (
+        <Modal
+          title="شوف التاسكات زي ما مين شايفها؟"
+          open={pickerOpen}
+          onCancel={() => setPickerOpen(false)}
+          footer={null}
+        >
+          <Select
+            className="w-full"
+            showSearch
+            autoFocus
+            placeholder="اختار حد من الفريق"
+            optionFilterProp="label"
+            value={viewAs?.id}
+            options={profiles
+              .filter((p) => p.id !== user?.id)
+              .map((p) => ({ value: p.id, label: `${p.name} — ${p.role}` }))}
+            onChange={(id: string) => {
+              const p = profiles.find((x) => x.id === id) || null;
+              setFilter('all');
+              setViewAs(p);
+              setPickerOpen(false);
+            }}
+          />
+        </Modal>
+      )}
 
       {/* Create/Edit Modal */}
       <Modal
