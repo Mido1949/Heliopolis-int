@@ -2,8 +2,8 @@
 // so neither can lose a lead (2026-12-03: 37 form leads on Dec 2–3 never
 // reached the CRM).
 //
-// - New phone      → insert, pick the owner (75/25 Reem/Mona on the Higher
-//                    intent form, CS-first otherwise) and ring their bell.
+// - New phone      → insert, pick the owner (Reem and Mona in turn, every
+//                    campaign — pick_new_lead_owner) and ring their bell.
 // - Phone already
 //   on a lead      → leads_active_phone_uniq would reject the insert, so add
 //                    the form answers as a note on that lead and ring its
@@ -128,8 +128,8 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
     return 'error';
   }
 
-  // New form leads go to CS first; the Higher-intent form splits 75% Reem /
-  // 25% Mona (pick_lead_owner_for_form). A failed pick leaves it unassigned.
+  // Reem and Mona in turn, same rotation as WhatsApp (2026-12-03,
+  // pick_lead_owner_for_form → pick_new_lead_owner). A failed pick leaves it unassigned.
   const { data: pickData, error: pickErr } = await sb.rpc('pick_lead_owner_for_form', {
     p_form_id: input.formId ?? null,
   });
