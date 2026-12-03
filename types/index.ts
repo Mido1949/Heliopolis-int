@@ -67,6 +67,7 @@ export interface Lead {
   company?: string;
   email?: string;
   org_id?: string;
+  country?: 'EG' | 'SA' | null;
   source: LeadSource;
   status: LeadStatus;
   pipeline_stage?: PipelineStage;

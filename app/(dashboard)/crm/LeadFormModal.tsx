@@ -30,6 +30,48 @@ interface LeadFormModalProps {
   defaultCountry?: 'EG' | 'SA';
 }
 
+type DupLead = { id: string; name: string | null; owner: string | null };
+
+/**
+ * The active lead that already holds this phone, if any. leads_active_phone_uniq
+ * allows one per (country, phone), but RLS hides other reps' leads, so fall
+ * back to an RPC that returns only the lead id and its owner's name.
+ */
+async function findDuplicate(
+  supabase: ReturnType<typeof createClient>,
+  normalized: string,
+  country: string | null,
+  excludeId: string | null,
+): Promise<DupLead | null> {
+  let query = supabase
+    .from('leads')
+    .select('id, name, assigned_user:profiles!leads_assigned_to_user_fkey(name)')
+    .eq('phone_normalized', normalized)
+    .is('archived_at', null)
+    .limit(1);
+  if (country) query = query.eq('country', country);
+  if (excludeId) query = query.neq('id', excludeId);
+  const { data } = await query.maybeSingle();
+  if (data) {
+    const owner = (data as { assigned_user?: { name?: string } | null }).assigned_user?.name ?? null;
+    return { id: data.id as string, name: (data.name as string) || null, owner };
+  }
+  const { data: hidden } = await supabase.rpc('find_active_lead_by_phone', {
+    p_phone_normalized: normalized,
+    p_country: country,
+    p_exclude: excludeId,
+  });
+  const row = Array.isArray(hidden) ? hidden[0] : null;
+  return row ? { id: row.lead_id as string, name: null, owner: (row.owner_name as string) || null } : null;
+}
+
+function duplicateMessage(dup: DupLead | null) {
+  if (!dup) return 'رقم الموبايل ده مسجل بالفعل لعميل تاني، ماينفعش يتكرر.';
+  return dup.name
+    ? `رقم الموبايل ده مسجل بالفعل للعميل «${dup.name}»${dup.owner ? ` (مع ${dup.owner})` : ''}، ماينفعش يتكرر.`
+    : `رقم الموبايل ده مسجل بالفعل لعميل مع ${dup.owner || 'زميل تاني'}، ماينفعش يتكرر. كلّمه أو كلّم المدير يحوّلهولك.`;
+}
+
 export default function LeadFormModal({ open, lead, onClose, onSaved, defaultRegion, defaultCountry }: LeadFormModalProps) {
   const { user } = useAuth();
   const { currentOrgId, currentOrgSlug } = useOrg();
@@ -40,7 +82,9 @@ export default function LeadFormModal({ open, lead, onClose, onSaved, defaultReg
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
-  const [dupLead, setDupLead] = useState<{ id: string; name: string } | null>(null);
+  // name is null when RLS hides the lead (another rep's customer): we then
+  // only know who owns it, from find_active_lead_by_phone.
+  const [dupLead, setDupLead] = useState<DupLead | null>(null);
   const phoneValue = Form.useWatch('phone', form);
 
   useEffect(() => {
@@ -58,19 +102,13 @@ export default function LeadFormModal({ open, lead, onClose, onSaved, defaultReg
 
     let cancelled = false;
     const timer = setTimeout(async () => {
-      let query = supabase
-        .from('leads')
-        .select('id, name')
-        .eq('phone_normalized', normalized)
-        .limit(1);
       // Exclude the lead being edited from matching itself.
-      if (lead?.id) query = query.neq('id', lead.id);
-      const { data } = await query.maybeSingle();
-      if (!cancelled) setDupLead(data ? (data as { id: string; name: string }) : null);
+      const dup = await findDuplicate(supabase, normalized, lead?.country ?? defaultCountry ?? null, lead?.id ?? null);
+      if (!cancelled) setDupLead(dup);
     }, 400);
 
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [phoneValue, open, lead, supabase]);
+  }, [phoneValue, open, lead, supabase, defaultCountry]);
 
   useEffect(() => {
     if (!open) { setFileList([]); return; }
@@ -166,7 +204,21 @@ export default function LeadFormModal({ open, lead, onClose, onSaved, defaultReg
       onSaved();
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
-      message.error('حدث خطأ أثناء الحفظ');
+      const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === '23505') {
+        // leads_active_phone_uniq: say whose customer it is instead of a generic error.
+        const normalized = normalizePhone(form.getFieldValue('phone') || '');
+        const dup = normalized
+          ? await findDuplicate(supabase, normalized, lead?.country ?? defaultCountry ?? null, lead?.id ?? null)
+          : null;
+        setDupLead(dup);
+        message.error(duplicateMessage(dup), 8);
+      } else if (code === '42501') {
+        message.error('مش مسموحلك تحفظ العميل ده بالشكل ده (غالباً بتسنده لحد تاني أو مش بتاعك). كلّم المدير.', 8);
+      } else {
+        const detail = err && typeof err === 'object' && 'message' in err ? String((err as { message: unknown }).message) : '';
+        message.error(detail ? `حدث خطأ أثناء الحفظ (${detail})` : 'حدث خطأ أثناء الحفظ');
+      }
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -237,13 +289,18 @@ export default function LeadFormModal({ open, lead, onClose, onSaved, defaultReg
                 showIcon
                 className="mb-4 -mt-2"
                 message={
-                  <span>
-                    ⚠️ يوجد عميل بنفس رقم الهاتف: <strong>{dupLead.name}</strong>
-                    {' '}
-                    <a href={`/crm?lead=${dupLead.id}`} target="_blank" rel="noopener noreferrer">
-                      عرض العميل
-                    </a>
-                  </span>
+                  dupLead.name ? (
+                    <span>
+                      ⚠️ يوجد عميل بنفس رقم الهاتف: <strong>{dupLead.name}</strong>
+                      {dupLead.owner && <> (مع {dupLead.owner})</>}
+                      {' '}
+                      <a href={`/crm?lead=${dupLead.id}`} target="_blank" rel="noopener noreferrer">
+                        عرض العميل
+                      </a>
+                    </span>
+                  ) : (
+                    <span>⚠️ {duplicateMessage(dupLead)}</span>
+                  )
                 }
               />
             )}
