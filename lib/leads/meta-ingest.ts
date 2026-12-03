@@ -148,6 +148,10 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
         ...answers,
         source: 'Meta',
         status: 'New',
+        // No column default: without this, form leads had no stage and fell
+        // out of the CRM's stage views (8 found 2026-12-03).
+        pipeline_stage: 'NEW',
+        stage_timestamps: { NEW: input.createdTime || new Date().toISOString() },
         assigned_to: null,
         assigned_to_user: picked?.user_id ?? null,
         assigned_to_team: picked?.team ?? null,

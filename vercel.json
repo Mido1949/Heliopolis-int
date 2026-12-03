@@ -9,6 +9,7 @@
     { "path": "/api/reports/stuck-leads/cron",  "schedule": "0 6 * * *" },
     { "path": "/api/agent/brain/cron",          "schedule": "0 8 * * *" },
     { "path": "/api/scraper/cron",              "schedule": "0 6 * * 6" },
-    { "path": "/api/meta/backfill",             "schedule": "30 4 * * *" }
+    { "path": "/api/meta/backfill",             "schedule": "30 4 * * *" },
+    { "path": "/api/meta/crm-sync",             "schedule": "0 5 * * *" }
   ]
 }
