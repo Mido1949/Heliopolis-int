@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { extractFormAnswers } from '@/lib/leads/meta-form-answers';
 import { fetchMetaLead } from '@/lib/leads/meta-lead-fetch';
-import { createNotification } from '@/lib/notifications/in-app';
+import { ingestMetaLead } from '@/lib/leads/meta-ingest';
+import { sendOpsAlert } from '@/lib/notifications/alert';
 
 // Never evaluate this route at build time — it needs runtime env for Supabase.
 export const dynamic = 'force-dynamic';
@@ -102,108 +102,53 @@ function verifySignature(body: string, signature: string | null): boolean {
 
 async function processLead(value: MetaLeadValue): Promise<string> {
   const { leadgen_id } = value;
-  let form_id = value.form_id;
-  let field_data = value.field_data ?? [];
-
   if (!leadgen_id) return 'skipped:no_id';
 
-  // Real Meta webhooks carry ids only; the answers come from the Graph API
-  // (2026-12-01: 42 form leads never reached the CRM). Test payloads from the
-  // Meta dashboard may include field_data, so only fetch when it's missing.
-  let fetchNote: string | null = null;
+  let form_id = value.form_id ?? null;
+  let field_data = value.field_data ?? [];
+  let note: string | null = null;
+
+  // Real Meta webhooks carry ids only; the answers come from the Graph API.
+  // Test payloads from the Meta dashboard may include field_data.
   if (field_data.length === 0) {
     const fetched = await fetchMetaLead(leadgen_id, process.env.META_PAGE_ACCESS_TOKEN);
     if (fetched.ok) {
       field_data = fetched.lead.field_data;
-      form_id = form_id || fetched.lead.form_id || undefined;
-    } else if (fetched.reason === 'no_token') {
-      // Save the lead anyway so its owner gets the bell and can find it in
-      // Meta's Leads Center, rather than losing it.
-      console.error('[meta-webhook] META_PAGE_ACCESS_TOKEN not set — saving lead without details');
-      fetchNote = `تفاصيل الليد (الاسم والرقم) في Meta Leads Center — Lead ID ${leadgen_id}`;
+      form_id = form_id || fetched.lead.form_id;
     } else {
-      // Transient Meta/network failure: 500 so Meta retries the webhook.
+      // Never drop the lead (2026-12-02/03: 37 lost while every Graph call
+      // failed and Meta's retries ran out). Save a placeholder so the owner's
+      // bell rings; the daily /api/meta/backfill fills in name and phone.
       console.error('[meta-webhook] Graph lead fetch failed', fetched.reason, fetched.detail);
-      return `error:${leadgen_id}`;
+      note = `تفاصيل الليد (الاسم والرقم) في Meta Leads Center — Lead ID ${leadgen_id}`;
+      await alertGraphFailure(fetched.reason, fetched.detail);
     }
   }
 
-  const get = (key: string) =>
-    field_data.find((f) => f.name === key)?.values?.[0] ?? '';
-
-  const name = get('full_name') || get('name') || 'Meta Lead';
-  const phone = get('phone_number') || get('phone') || '';
-  const email = get('email') || null;
-  // Custom answers (city, project type, unit count) — same fields the WhatsApp bot fills.
-  const answers = extractFormAnswers(field_data);
-  if (fetchNote) answers.notes = answers.notes ? `${fetchNote}\n${answers.notes}` : fetchNote;
-
-  console.log('[meta-webhook processLead] leadgen_id:', leadgen_id);
-  console.log('[meta-webhook processLead] extracted — name:', name, '| phone:', phone, '| email:', email);
-  console.log('[meta-webhook processLead] field_data:', JSON.stringify(field_data));
-  console.log('[meta-webhook processLead] SUPABASE_URL set:', !!process.env.NEXT_PUBLIC_SUPABASE_URL);
-  console.log('[meta-webhook processLead] SERVICE_KEY set:', !!process.env.SUPABASE_SERVICE_ROLE_KEY);
-
-  // New form leads go to CS first (Reem, Mona), same rule as WhatsApp (2026-11-15).
-  // The Higher-intent form splits 75% Reem / 25% Mona (2026-11-30); the DB
-  // function falls back to pick_new_lead_owner() for every other form.
-  // A failed pick leaves the lead unassigned rather than dropping it.
-  const { data: pickData, error: pickErr } = await getSupabase().rpc('pick_lead_owner_for_form', {
-    p_form_id: form_id ?? null,
+  const result = await ingestMetaLead(getSupabase(), {
+    leadgenId: leadgen_id,
+    formId: form_id,
+    fieldData: field_data,
+    createdTime: value.created_time ? new Date(value.created_time * 1000).toISOString() : null,
+    note,
   });
-  if (pickErr) console.error('[meta-webhook] pick owner failed', pickErr);
-  const picked = (Array.isArray(pickData) ? pickData[0] : pickData) as { user_id: string; team: string } | null;
+  return `${result}:${leadgen_id}`;
+}
 
-  const { data: inserted, error } = await getSupabase()
-    .from('leads')
-    .upsert(
-      {
-        meta_lead_id: leadgen_id,
-        form_id: form_id || null,
-        name,
-        phone,
-        email,
-        ...answers,
-        source: 'Meta',
-        status: 'New',
-        assigned_to: null,
-        assigned_to_user: picked?.user_id ?? null,
-        assigned_to_team: picked?.team ?? null,
-      },
-      { onConflict: 'meta_lead_id', ignoreDuplicates: true }
-    )
-    .select('id')
-    .maybeSingle();
-
-  if (error) {
-    console.error('Lead insert error:', error);
-    return `error:${leadgen_id}`;
+// One Telegram alert per warm instance per hour, so a broken token is noticed
+// without flooding the chat on every lead.
+let lastAlertAt = 0;
+async function alertGraphFailure(reason: string, detail?: string) {
+  if (Date.now() - lastAlertAt < 60 * 60 * 1000) return;
+  lastAlertAt = Date.now();
+  try {
+    await sendOpsAlert(
+      `⚠️ Meta form leads: can't read lead details from Meta (${reason}${detail ? `: ${detail.slice(0, 200)}` : ''}). ` +
+        'Leads are saved as "Meta Lead" without a phone. Check META_PAGE_ACCESS_TOKEN (needs leads_retrieval).',
+    );
+  } catch (e) {
+    console.error('[meta-webhook] ops alert failed', e);
   }
-
-  if (!inserted) {
-    return `duplicate:${leadgen_id}`;
-  }
-
-  // Ring the owner's bell (Mido, 2026-11-30): form leads had no notification,
-  // so Reem/Mona only saw them by opening ليداتي. Type 'assignment' is not in
-  // MUTED_TYPES (lead_intake / meta_lead stay muted for the whole team).
-  // Best-effort: the lead is already saved, so a failed bell must not 500 the
-  // webhook and make Meta retry.
-  if (picked?.user_id) {
-    const detail = [answers.project_description, answers.project_capacity, answers.region]
-      .filter(Boolean)
-      .join(' · ');
-    try {
-      await createNotification(picked.user_id, detail ? `${name} — ${detail}` : name, inserted.id, {
-        type: 'assignment',
-        title: '🎯 ليد جديد من فورم ميتا',
-      });
-    } catch (e) {
-      console.error('[meta-webhook] new-lead bell failed', e);
-    }
-  }
-
-  return `inserted:${leadgen_id}`;
 }
 
 // ── Payload Types ────────────────────────────────────────────────────────────
