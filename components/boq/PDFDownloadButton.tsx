@@ -5,6 +5,7 @@ import { BOQDocument } from "./BOQDocument";
 import { Button } from "@/components/ui/button";
 import { Download, Loader2 } from "lucide-react";
 import { BOQItem, Lead } from "@/types";
+import { createClient } from "@/lib/supabase/client";
 
 interface PDFDownloadButtonProps {
   items: BOQItem[];
@@ -48,6 +49,18 @@ export default function PDFDownloadButton({
       const custName = props.customer?.name?.replace(/\s+/g, '_') || props.customer?.company?.replace(/\s+/g, '_') || 'Draft';
       const ref = boqSerial ? `HLX-${boqSerial}` : (boqNumber || 'New');
       const fileName = `Heliomax_BOQ_${ref}_${custName}.pdf`;
+      // Pull each unit's description from the price list so the client sees what the model is.
+      const descriptions: Record<string, string> = {};
+      const models = Array.from(new Set(props.items.map((i) => i.model).filter(Boolean)));
+      if (models.length > 0) {
+        const { data } = await createClient()
+          .from("price_list")
+          .select("model, description")
+          .in("model", models);
+        for (const row of data ?? []) {
+          if (row.description) descriptions[row.model] = row.description;
+        }
+      }
       const blob = await pdf(
         <BOQDocument
           {...props}
@@ -55,6 +68,7 @@ export default function PDFDownloadButton({
           boqNumber={boqNumber}
           boqSerial={boqSerial}
           createdBy={createdBy}
+          descriptions={descriptions}
         />
       ).toBlob();
       saveAs(blob, fileName);

@@ -1,5 +1,8 @@
 import React from "react";
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Page, Text, View, StyleSheet, Font } from "@react-pdf/renderer";
+
+// Wrap whole words only; the default splits "Indoor" into "In-door".
+Font.registerHyphenationCallback((word) => [word]);
 import { BOQItem, Lead } from "@/types";
 
 const NAVY = "#0D2137";
@@ -186,6 +189,8 @@ interface BOQDocumentProps {
   boqSerial?: number;
   createdBy?: string;
   customColumns?: { key: string; label: string }[];
+  /** model -> unit description from the price list, printed under the model */
+  descriptions?: Record<string, string>;
   customer?: Lead & {
     customer_name?: string;
     customer_phone?: string;
@@ -216,6 +221,7 @@ export function BOQDocument({
   boqSerial,
   createdBy,
   customColumns = [],
+  descriptions = {},
   customer,
 }: BOQDocumentProps) {
   // Custom columns share space with the Model column so the row still sums ~100%.
@@ -265,7 +271,14 @@ export function BOQDocument({
               </Text>
               <Text style={[styles.colCap, { fontSize: 8 }]}>{cap > 0 ? String(cap) : '—'}</Text>
               <Text style={[styles.colQty, { fontSize: 8 }]}>{item.quantity || 0}</Text>
-              <Text style={[styles.colModel, { fontSize: 8, width: `${modelW}%` }]}>{item.model || '-'}</Text>
+              <View style={[styles.colModel, { width: `${modelW}%` }]}>
+                <Text style={{ fontSize: 8, fontWeight: 'bold' }}>{item.model || '-'}</Text>
+                {item.model && descriptions[item.model] ? (
+                  <Text style={{ fontSize: 6.5, color: GREY, marginTop: 1, lineHeight: 1.3 }}>
+                    {descriptions[item.model]}
+                  </Text>
+                ) : null}
+              </View>
               {customColumns.map((c) => (
                 <Text key={c.key} style={{ fontSize: 8, width: `${customW}%`, paddingHorizontal: 2 }}>
                   {item.custom_values?.[c.key] || '—'}
@@ -345,7 +358,7 @@ export function BOQDocument({
             <Text style={[styles.tableHeaderText, styles.colType]}>Type</Text>
             <Text style={[styles.tableHeaderText, styles.colCap]}>Capacity KW</Text>
             <Text style={[styles.tableHeaderText, styles.colQty]}>Qty</Text>
-            <Text style={[styles.tableHeaderText, styles.colModel, { width: `${modelW}%` }]}>Model</Text>
+            <Text style={[styles.tableHeaderText, styles.colModel, { width: `${modelW}%` }]}>Model / Description</Text>
             {customColumns.map((c) => (
               <Text key={c.key} style={[styles.tableHeaderText, { width: `${customW}%`, paddingHorizontal: 2 }]}>
                 {c.label}
