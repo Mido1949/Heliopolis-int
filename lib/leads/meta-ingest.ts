@@ -94,8 +94,28 @@ async function mergeIntoExisting(
   return 'merged';
 }
 
+// leads.org_id is NOT NULL with no default (2026-12-05: every form lead since
+// 5d7f59c failed on it). Same source as lib/leads/intake.ts: an admin's org.
+let cachedOrgId: string | null = null;
+async function orgId(sb: SupabaseClient): Promise<string | null> {
+  if (cachedOrgId) return cachedOrgId;
+  const { data } = await sb
+    .from('profiles')
+    .select('org_id')
+    .eq('role', 'admin')
+    .not('org_id', 'is', null)
+    .limit(1)
+    .maybeSingle();
+  cachedOrgId = (data?.org_id as string | undefined) ?? null;
+  return cachedOrgId;
+}
+
 export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): Promise<IngestResult> {
   const { name, phone, email } = contact(input.fieldData);
+  if (!phone && input.fieldData.length) {
+    // Field names only (no values): shows which key the form uses for the phone.
+    console.warn('[meta-ingest] no phone field', input.leadgenId, input.fieldData.map((f) => f.name));
+  }
   const answers = extractFormAnswers(input.fieldData);
   if (input.note) answers.notes = answers.notes ? `${input.note}\n${answers.notes}` : input.note;
 
@@ -136,10 +156,17 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
   if (pickErr) console.error('[meta-ingest] pick owner failed', pickErr);
   const picked = (Array.isArray(pickData) ? pickData[0] : pickData) as { user_id: string; team: string } | null;
 
+  const org = await orgId(sb);
+  if (!org) {
+    console.error('[meta-ingest] no admin profile with org_id', input.leadgenId);
+    return 'error';
+  }
+
   const { data: inserted, error } = await sb
     .from('leads')
     .upsert(
       {
+        org_id: org,
         meta_lead_id: input.leadgenId,
         form_id: input.formId || null,
         name,
