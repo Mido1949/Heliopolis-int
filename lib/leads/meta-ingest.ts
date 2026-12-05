@@ -31,9 +31,13 @@ function contact(fieldData: MetaFieldData[]) {
   const get = (key: string) => fieldData.find((f) => f.name === key)?.values?.[0]?.trim() ?? '';
   const first = get('first_name');
   const last = get('last_name');
+  // The Higher intent form (1596471609182181) uses custom Arabic questions for
+  // name and phone, not Meta's prefill keys (seen in production 2026-12-05).
   return {
-    name: get('full_name') || get('name') || [first, last].filter(Boolean).join(' ') || PLACEHOLDER_NAME,
-    phone: get('phone_number') || get('phone') || '',
+    name:
+      get('full_name') || get('name') || get('الاسم_بالكامل') || get('الاسم') ||
+      [first, last].filter(Boolean).join(' ') || PLACEHOLDER_NAME,
+    phone: get('phone_number') || get('phone') || get('رقم_الهاتف') || get('رقم_الموبايل') || '',
     email: get('email') || null,
   };
 }

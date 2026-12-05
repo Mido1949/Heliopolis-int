@@ -16,7 +16,11 @@ export type FormAnswers = {
 const PROJECT_TYPES = ['فيلا / بيت كامل', 'عمارة سكنية', 'فندق أو مبنى تجاري', 'مقاول / مكتب تشطيبات'];
 const CAPACITIES = ['١ إلى ٥', '٦ إلى ١٥', '١٦ إلى ٤٠', 'أكتر من ٤٠'];
 
-const CONTACT_KEYS = new Set(['full_name', 'name', 'first_name', 'last_name', 'phone_number', 'phone', 'email']);
+const CONTACT_KEYS = new Set([
+  'full_name', 'name', 'first_name', 'last_name', 'phone_number', 'phone', 'email',
+  // Custom Arabic contact questions on the Higher intent form (2026-12-05).
+  'الاسم_بالكامل', 'الاسم', 'رقم_الهاتف', 'رقم_الموبايل',
+]);
 const CITY_KEYS = new Set(['city', 'المدينة']);
 const TYPE_KEY = /نوع|project|type/i;
 const CAPACITY_KEY = /عدد|unit|room|capacity/i;
@@ -29,7 +33,8 @@ export function extractFormAnswers(fieldData: MetaField[]): FormAnswers {
 
   for (const field of fieldData) {
     const key = field.name ?? '';
-    const value = (field.values?.[0] ?? '').trim();
+    // Meta sends option answers with underscores for spaces ("فيلا_/_بيت_كامل").
+    const value = (field.values?.[0] ?? '').replace(/_/g, ' ').trim();
     if (!value || CONTACT_KEYS.has(key)) continue;
 
     notes.push(`${key.replace(/_/g, ' ')}: ${value}`);
