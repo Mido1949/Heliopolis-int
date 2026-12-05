@@ -36,7 +36,9 @@ async function handle(request: NextRequest) {
 
   const params = request.nextUrl.searchParams;
   const sinceParam = params.get('since');
-  const since = sinceParam ? new Date(sinceParam) : new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+  // 7 days by default, so the Vercel "Run" button (no query) also catches leads
+  // stuck for several days while the page token was broken. Saves are deduped.
+  const since = sinceParam ? new Date(sinceParam) : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   if (Number.isNaN(since.getTime())) {
     return NextResponse.json({ error: 'bad since' }, { status: 400 });
   }
