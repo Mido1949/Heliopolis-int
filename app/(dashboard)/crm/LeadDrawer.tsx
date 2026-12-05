@@ -305,6 +305,22 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
     setTeamUsers((data || []) as { id: string; name: string }[]);
   };
 
+  // Returns null on success, else the reason the bell failed.
+  const ringNewOwner = async (leadId: string, returned: boolean): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/notifications/assigned', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: leadId, returned }),
+      });
+      if (res.ok) return null;
+      const j = await res.json().catch(() => ({}));
+      return (j as { error?: string }).error || `HTTP ${res.status}`;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+
   const handleAssign = async () => {
     if (!lead || !assignTeam || !assignUser) return;
     setAssigning(true);
@@ -328,22 +344,14 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
         org_id: orgId,
       });
 
-      console.log('[handleAssign] inserting notification for assignUser:', assignUser, 'lead:', lead.id);
-      const { error: notifError } = await supabase
-        .from('notifications')
-        .insert({
-          user_id: assignUser,
-          title: 'تم تعيين ليد جديد ليك',
-          type: 'lead_assigned',
-          reference_id: lead.id,
-          reference_type: 'lead',
-          org_id: orgId,
-        });
+      // Bell + phone push for the new owner, server side (2026-12-05: the browser
+      // insert sent no push and omnya got nothing).
+      const notifError = await ringNewOwner(lead.id, false);
       if (notifError) {
         // The lead IS assigned at this point; only the bell failed. Don't report the
         // whole assignment as failed (2026-12-05: «فشل التعيين» on an assigned lead).
-        console.error('[handleAssign] notification insert FAILED:', notifError.code, notifError.message, notifError.details, notifError.hint);
-        message.warning(`تم التعيين، بس الإشعار ماوصلش (${notifError.message})`);
+        console.error('[handleAssign] notification FAILED:', notifError);
+        message.warning(`تم التعيين، بس الإشعار ماوصلش (${notifError})`);
       } else {
         message.success('تم تعيين الليد بنجاح');
       }
@@ -378,15 +386,8 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
         body: 'تم إرجاع الليد للمُرسِل',
         org_id: orgId,
       });
-      await supabase.from('notifications').insert({
-        user_id: sender,
-        title: 'رجعلك ليد',
-        body: 'تم إرجاع ليد ليك من العضو المعيّن',
-        type: 'lead_assigned',
-        reference_id: lead.id,
-        reference_type: 'lead',
-        org_id: orgId,
-      });
+      const notifError = await ringNewOwner(lead.id, true);
+      if (notifError) console.error('[handleReturnToSender] notification FAILED:', notifError);
 
       message.success('تم إرجاع الليد للمُرسِل');
       onAssigned?.();
