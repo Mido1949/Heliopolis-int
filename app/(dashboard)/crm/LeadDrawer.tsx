@@ -340,15 +340,18 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
           org_id: orgId,
         });
       if (notifError) {
+        // The lead IS assigned at this point; only the bell failed. Don't report the
+        // whole assignment as failed (2026-12-05: «فشل التعيين» on an assigned lead).
         console.error('[handleAssign] notification insert FAILED:', notifError.code, notifError.message, notifError.details, notifError.hint);
-        throw notifError;
+        message.warning(`تم التعيين، بس الإشعار ماوصلش (${notifError.message})`);
+      } else {
+        message.success('تم تعيين الليد بنجاح');
       }
-
-      message.success('تم تعيين الليد بنجاح');
       onAssigned?.();
     } catch (err) {
       console.error('Assign error:', err);
-      message.error('فشل التعيين');
+      const e = err as { message?: string };
+      message.error(`فشل التعيين${e?.message ? `: ${e.message}` : ''}`);
     } finally {
       setAssigning(false);
     }

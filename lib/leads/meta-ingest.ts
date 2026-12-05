@@ -101,7 +101,12 @@ async function mergeIntoExisting(
 // leads.org_id is NOT NULL with no default (2026-12-05: every form lead since
 // 5d7f59c failed on it). Same source as lib/leads/intake.ts: an admin's org.
 let cachedOrgId: string | null = null;
-async function orgId(sb: SupabaseClient): Promise<string | null> {
+async function orgId(sb: SupabaseClient, ownerId?: string | null): Promise<string | null> {
+  // The new owner's org first, so the lead, its activities and bells share one org.
+  if (ownerId) {
+    const { data: owner } = await sb.from('profiles').select('org_id').eq('id', ownerId).maybeSingle();
+    if (owner?.org_id) return owner.org_id as string;
+  }
   if (cachedOrgId) return cachedOrgId;
   const { data } = await sb
     .from('profiles')
@@ -160,7 +165,7 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
   if (pickErr) console.error('[meta-ingest] pick owner failed', pickErr);
   const picked = (Array.isArray(pickData) ? pickData[0] : pickData) as { user_id: string; team: string } | null;
 
-  const org = await orgId(sb);
+  const org = await orgId(sb, picked?.user_id);
   if (!org) {
     console.error('[meta-ingest] no admin profile with org_id', input.leadgenId);
     return 'error';
