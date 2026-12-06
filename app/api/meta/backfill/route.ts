@@ -6,7 +6,7 @@
 //   curl -H "Authorization: Bearer $CRON_SECRET" \
 //     "https://loomark.vercel.app/api/meta/backfill?since=2026-12-01"
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { serviceClient } from '@/lib/supabase/service';
 import { verifyCronAuth, withCronAlert } from '@/lib/cron/guard';
 import { ingestMetaLead, type IngestResult } from '@/lib/leads/meta-ingest';
 import type { MetaFieldData } from '@/lib/leads/meta-lead-fetch';
@@ -44,7 +44,7 @@ async function handle(request: NextRequest) {
   }
   const sinceUnix = Math.floor(since.getTime() / 1000);
 
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const sb = serviceClient();
 
   const { data: formRows } = await sb.from('leads').select('form_id').not('form_id', 'is', null).limit(1000);
   const forms = Array.from(new Set([...KNOWN_FORMS, ...(formRows || []).map((r) => r.form_id as string)]));

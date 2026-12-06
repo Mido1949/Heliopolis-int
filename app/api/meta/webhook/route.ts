@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { serviceClient } from '@/lib/supabase/service';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { fetchMetaLead } from '@/lib/leads/meta-lead-fetch';
 import { ingestMetaLead } from '@/lib/leads/meta-ingest';
@@ -13,10 +14,7 @@ export const dynamic = 'force-dynamic';
 let _supabase: SupabaseClient | null = null;
 function getSupabase(): SupabaseClient {
   if (!_supabase) {
-    _supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    _supabase = serviceClient();
   }
   return _supabase;
 }

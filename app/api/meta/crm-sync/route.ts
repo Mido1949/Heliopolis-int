@@ -7,7 +7,7 @@
 // Runs daily (vercel.json) and on demand:
 //   curl -H "Authorization: Bearer $CRON_SECRET" https://loomark.vercel.app/api/meta/crm-sync
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { serviceClient } from '@/lib/supabase/service';
 import { verifyCronAuth, withCronAlert } from '@/lib/cron/guard';
 import {
   buildStageEvent, serializeBody, sendInHalves, MAX_EVENT_AGE_MS,
@@ -31,7 +31,7 @@ async function handle(request: NextRequest) {
   }
   const dataset = process.env.META_DATASET_ID || DEFAULT_DATASET;
 
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const sb = serviceClient();
   const since = new Date(Date.now() - MAX_EVENT_AGE_MS).toISOString();
 
   const { data: leads, error } = await sb
