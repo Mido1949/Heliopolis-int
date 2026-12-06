@@ -21,7 +21,7 @@ export interface CapiEvent {
   event_name: string;
   event_time: number;
   action_source: 'system_generated';
-  user_data: { lead_id: number };
+  user_data: { lead_id: string };
   custom_data: { event_source: 'crm'; lead_event_source: string };
 }
 
@@ -29,9 +29,9 @@ export interface CapiEvent {
 export function buildStageEvent(lead: CrmLead, now: number = Date.now()): CapiEvent | null {
   const stage = lead.pipeline_stage;
   if (!stage || !(CRM_STAGES as readonly string[]).includes(stage)) return null;
-  // Meta wants lead_id as a JSON number; ids are ~16 digits, so refuse any
-  // that a JS number can't hold exactly rather than send the wrong lead.
-  if (!/^\d+$/.test(lead.meta_lead_id) || !Number.isSafeInteger(Number(lead.meta_lead_id))) return null;
+  // Meta lead ids are int64 (new ones are 17 digits, past Number.MAX_SAFE_INTEGER),
+  // so keep them as digit strings; serializeBody() writes them as bare JSON integers.
+  if (!isValidLeadId(lead.meta_lead_id)) return null;
 
   const at = Date.parse(lead.stage_timestamps?.[stage] || lead.updated_at);
   if (Number.isNaN(at)) return null;
@@ -43,7 +43,17 @@ export function buildStageEvent(lead: CrmLead, now: number = Date.now()): CapiEv
     event_name: stage,
     event_time: eventTime,
     action_source: 'system_generated',
-    user_data: { lead_id: Number(lead.meta_lead_id) },
+    user_data: { lead_id: lead.meta_lead_id },
     custom_data: { event_source: 'crm', lead_event_source: 'HelioMax CRM' },
   };
+}
+
+/** Meta leadgen ids are plain digits (int64, up to 19 digits). */
+export function isValidLeadId(id: string): boolean {
+  return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= BigInt('9223372036854775807');
+}
+
+/** JSON body with every lead_id as a bare integer, without a lossy trip through Number. */
+export function serializeBody(body: object): string {
+  return JSON.stringify(body).replace(/"lead_id":"(\d+)"/g, '"lead_id":$1');
 }

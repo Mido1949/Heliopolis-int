@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyCronAuth, withCronAlert } from '@/lib/cron/guard';
-import { buildStageEvent, MAX_EVENT_AGE_MS, type CapiEvent, type CrmLead } from '@/lib/leads/meta-capi';
+import { buildStageEvent, serializeBody, MAX_EVENT_AGE_MS, type CapiEvent, type CrmLead } from '@/lib/leads/meta-capi';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +59,7 @@ async function handle(request: NextRequest) {
     const res = await fetch(`${GRAPH}/${dataset}/events?access_token=${encodeURIComponent(token)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ data: chunk.map((c) => c.event) }),
+      body: serializeBody({ data: chunk.map((c) => c.event) }),
     });
     if (!res.ok) {
       // Never log the URL: it carries the token.
