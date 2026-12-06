@@ -57,3 +57,35 @@ export function isValidLeadId(id: string): boolean {
 export function serializeBody(body: object): string {
   return JSON.stringify(body).replace(/"lead_id":"(\d+)"/g, '"lead_id":$1');
 }
+
+export type PostResult = { ok: true } | { ok: false; invalidLead: true } | { ok: false; error: string };
+
+/**
+ * Meta rejects a whole batch when one lead id is invalid or deleted (error
+ * subcode 2804036). Split a rejected batch in halves until each bad id is on
+ * its own, so every good event still gets through. Any other error stops.
+ */
+export async function sendInHalves<T>(
+  items: T[],
+  post: (items: T[]) => Promise<PostResult>,
+): Promise<{ sent: T[]; invalid: T[]; error?: string }> {
+  const out: { sent: T[]; invalid: T[]; error?: string } = { sent: [], invalid: [] };
+  async function go(part: T[]): Promise<void> {
+    if (!part.length || out.error) return;
+    const r = await post(part);
+    if (r.ok) { out.sent.push(...part); return; }
+    if ('error' in r) { out.error = r.error; return; }
+    if (part.length === 1) { out.invalid.push(part[0]); return; }
+    const mid = Math.ceil(part.length / 2);
+    await go(part.slice(0, mid));
+    await go(part.slice(mid));
+  }
+  await go(items);
+  return out;
+}
+
+/** Meta's "Invalid lead ID" (the lead was deleted or isn't this dataset's). */
+export const INVALID_LEAD_SUBCODE = 2804036;
+
+/** Marker row in meta_crm_events: Meta refused this lead's id, never send it again. */
+export const INVALID_LEAD_STAGE = 'INVALID_LEAD_ID';

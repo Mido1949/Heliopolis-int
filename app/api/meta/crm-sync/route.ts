@@ -9,9 +9,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { verifyCronAuth, withCronAlert } from '@/lib/cron/guard';
-import { buildStageEvent, serializeBody, MAX_EVENT_AGE_MS, type CapiEvent, type CrmLead } from '@/lib/leads/meta-capi';
+import {
+  buildStageEvent, serializeBody, sendInHalves, MAX_EVENT_AGE_MS,
+  INVALID_LEAD_SUBCODE, INVALID_LEAD_STAGE, type CapiEvent, type CrmLead, type PostResult,
+} from '@/lib/leads/meta-capi';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const DEFAULT_DATASET = '2302611100579846'; // "heliomax" dataset, GCHV business
@@ -45,34 +49,46 @@ async function handle(request: NextRequest) {
     ? await sb.from('meta_crm_events').select('lead_id, stage').in('lead_id', ids)
     : { data: [] as { lead_id: string; stage: string }[] };
   const sent = new Set((sentRows || []).map((r) => `${r.lead_id}:${r.stage}`));
+  const refused = new Set((sentRows || []).filter((r) => r.stage === INVALID_LEAD_STAGE).map((r) => r.lead_id));
 
   const batch: { leadId: string; stage: string; event: CapiEvent }[] = [];
   for (const l of leads || []) {
     const event = buildStageEvent(l as unknown as CrmLead);
-    if (!event || sent.has(`${l.id}:${event.event_name}`)) continue;
+    if (!event || refused.has(l.id) || sent.has(`${l.id}:${event.event_name}`)) continue;
     batch.push({ leadId: l.id as string, stage: event.event_name, event });
   }
 
-  let sentCount = 0;
-  for (let i = 0; i < batch.length; i += 500) {
-    const chunk = batch.slice(i, i + 500);
+  type Item = (typeof batch)[number];
+  const post = async (items: Item[]): Promise<PostResult> => {
     const res = await fetch(`${GRAPH}/${dataset}/events?access_token=${encodeURIComponent(token)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: serializeBody({ data: chunk.map((c) => c.event) }),
+      body: serializeBody({ data: items.map((c) => c.event) }),
     });
-    if (!res.ok) {
-      // Never log the URL: it carries the token.
-      const detail = (await res.text().catch(() => '')).slice(0, 300);
-      return NextResponse.json({ error: `Meta refused CRM events: ${res.status} ${detail}`, sent: sentCount }, { status: 500 });
-    }
-    await sb
-      .from('meta_crm_events')
-      .upsert(chunk.map((c) => ({ lead_id: c.leadId, stage: c.stage })), { onConflict: 'lead_id,stage' });
-    sentCount += chunk.length;
+    if (res.ok) return { ok: true };
+    // Never log the URL: it carries the token.
+    const text = await res.text().catch(() => '');
+    let subcode: number | undefined;
+    try { subcode = JSON.parse(text)?.error?.error_subcode; } catch { /* not JSON */ }
+    if (subcode === INVALID_LEAD_SUBCODE) return { ok: false, invalidLead: true };
+    return { ok: false, error: `Meta refused CRM events: ${res.status} ${text.slice(0, 300)}` };
+  };
+
+  let sentCount = 0;
+  const invalid: Item[] = [];
+  for (let i = 0; i < batch.length; i += 500) {
+    const r = await sendInHalves(batch.slice(i, i + 500), post);
+    const rows = [
+      ...r.sent.map((c) => ({ lead_id: c.leadId, stage: c.stage })),
+      ...r.invalid.map((c) => ({ lead_id: c.leadId, stage: INVALID_LEAD_STAGE })),
+    ];
+    if (rows.length) await sb.from('meta_crm_events').upsert(rows, { onConflict: 'lead_id,stage' });
+    sentCount += r.sent.length;
+    invalid.push(...r.invalid);
+    if (r.error) return NextResponse.json({ error: r.error, sent: sentCount }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, dataset, checked: leads?.length ?? 0, sent: sentCount });
+  return NextResponse.json({ ok: true, dataset, checked: leads?.length ?? 0, sent: sentCount, invalidLeadIds: invalid.length });
 }
 
 export async function GET(request: NextRequest) {
