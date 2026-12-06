@@ -49,7 +49,9 @@ async function handle(request: NextRequest) {
   const { data: formRows } = await sb.from('leads').select('form_id').not('form_id', 'is', null).limit(1000);
   const forms = Array.from(new Set([...KNOWN_FORMS, ...(formRows || []).map((r) => r.form_id as string)]));
 
-  const counts: Record<IngestResult, number> = { inserted: 0, duplicate: 0, merged: 0, filled: 0, error: 0 };
+  const counts: Record<IngestResult, number> = { inserted: 0, duplicate: 0, merged: 0, filled: 0, repaired: 0, error: 0 };
+  // Leads Meta returned per day (UTC): shows which days the form actually has.
+  const seenByDay: Record<string, number> = {};
   const graphErrors: string[] = [];
 
   for (const formId of forms) {
@@ -67,6 +69,8 @@ async function handle(request: NextRequest) {
       }
       const page = (await res.json()) as { data?: GraphLead[]; paging?: { next?: string } };
       for (const lead of page.data ?? []) {
+        const day = (lead.created_time ? new Date(lead.created_time).toISOString() : '?').slice(0, 10);
+        seenByDay[day] = (seenByDay[day] || 0) + 1;
         const result = await ingestMetaLead(sb, {
           leadgenId: lead.id,
           formId: lead.form_id || formId,
@@ -85,6 +89,7 @@ async function handle(request: NextRequest) {
       since: since.toISOString(),
       forms,
       counts,
+      seenByDay,
       graphErrors,
       ...(status === 500 ? { error: `Meta Graph refused: ${graphErrors[0]}` } : {}),
     },

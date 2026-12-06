@@ -14,10 +14,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractFormAnswers } from '@/lib/leads/meta-form-answers';
 import { createNotification } from '@/lib/notifications/in-app';
 import type { MetaFieldData } from '@/lib/leads/meta-lead-fetch';
+import { INVALID_LEAD_STAGE } from '@/lib/leads/meta-capi';
 
 export const PLACEHOLDER_NAME = 'Meta Lead';
 
-export type IngestResult = 'inserted' | 'duplicate' | 'merged' | 'filled' | 'error';
+export type IngestResult = 'inserted' | 'duplicate' | 'merged' | 'filled' | 'repaired' | 'error';
 
 export interface MetaLeadInput {
   leadgenId: string;
@@ -157,6 +158,11 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
     return 'error';
   }
 
+  // A lead saved with a wrong Lead ID (the 40 added by hand from Leads Center on
+  // 2026-12-01; Meta refused their ids, see crm-sync) gets Meta's real id from
+  // the matching phone. Quietly: no bell, no note, the lead is already worked.
+  if (phone && (await repairLeadId(sb, input.leadgenId, phone))) return 'repaired';
+
   // Reem and Mona in turn, same rotation as WhatsApp (2026-12-03,
   // pick_lead_owner_for_form → pick_new_lead_owner). A failed pick leaves it unassigned.
   const { data: pickData, error: pickErr } = await sb.rpc('pick_lead_owner_for_form', {
@@ -207,4 +213,34 @@ export async function ingestMetaLead(sb: SupabaseClient, input: MetaLeadInput): 
 
   await ring(picked?.user_id, bellDetail(name, answers), inserted.id, '🎯 ليد جديد من فورم ميتا');
   return 'inserted';
+}
+
+/** Give a lead that Meta refused (INVALID_LEAD_ID) its real Lead ID, matched by phone. */
+async function repairLeadId(sb: SupabaseClient, leadgenId: string, phone: string): Promise<boolean> {
+  const { data: canon } = await sb.rpc('canon_phone', { p: phone });
+  const { data: lead } = await sb
+    .from('leads')
+    .select('id, meta_lead_id')
+    .eq('phone_normalized', (canon as string) || phone)
+    .is('archived_at', null)
+    .not('meta_lead_id', 'is', null)
+    .limit(1)
+    .maybeSingle();
+  if (!lead || lead.meta_lead_id === leadgenId) return false;
+  const { data: refused } = await sb
+    .from('meta_crm_events')
+    .select('lead_id')
+    .eq('lead_id', lead.id)
+    .eq('stage', INVALID_LEAD_STAGE)
+    .maybeSingle();
+  if (!refused) return false;
+
+  const { error } = await sb.from('leads').update({ meta_lead_id: leadgenId }).eq('id', lead.id);
+  if (error) {
+    console.error('[meta-ingest] lead id repair failed', error);
+    return false;
+  }
+  // Clear the marker so the next crm-sync sends this lead's stage.
+  await sb.from('meta_crm_events').delete().eq('lead_id', lead.id).eq('stage', INVALID_LEAD_STAGE);
+  return true;
 }
