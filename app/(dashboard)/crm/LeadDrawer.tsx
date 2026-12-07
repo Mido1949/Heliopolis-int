@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  Drawer, Descriptions, Tag, Space, Button, Timeline, Typography, Divider, Tooltip, Tabs, Form, Select, Input, InputNumber, message, Row, Col, Checkbox, DatePicker,
+  Descriptions, Tag, Space, Button, Timeline, Typography, Divider, Tabs, Form, Select, Input, InputNumber, message, Row, Col, Checkbox, DatePicker,
 } from 'antd';
-import { PhoneOutlined, MailOutlined, EditOutlined, FileTextOutlined, DownloadOutlined, PlusOutlined, CheckOutlined } from '@ant-design/icons';
+import { EditOutlined, DownloadOutlined, PlusOutlined, CheckOutlined } from '@ant-design/icons';
 import { createClient } from '@/lib/supabase/client';
 import Link from 'next/link';
 import { LEAD_SOURCES, PIPELINE_STAGES, LOST_REASONS, ACTIVE_PIPELINE_STAGES } from '@/lib/constants';
@@ -17,6 +17,8 @@ import WhatsAppThread from './WhatsAppThread';
 import LeadFiles from './LeadFiles';
 import { listLeadFiles } from '@/lib/lead-files';
 import dayjs from 'dayjs';
+import { Phone, MessageCircle, PhoneCall, FileText, Pencil, Mail } from 'lucide-react';
+import { Sheet, Seg, StageBadge, stageOf } from './ui';
 import dynamic from 'next/dynamic';
 
 const PDFDownloadButton = dynamic(() => import('@/components/boq/PDFDownloadButton'), {
@@ -26,7 +28,7 @@ const PDFDownloadButton = dynamic(() => import('@/components/boq/PDFDownloadButt
 
 import { Y_BRANCH_TYPE, Y_BRANCH_DEFAULT_PRICE } from '@/components/boq/BOQEditor';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface Activity {
   id: string;
@@ -75,6 +77,9 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
   const [teamUsers, setTeamUsers] = useState<{ id: string; name: string }[]>([]);
   const [assigning, setAssigning] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  // Reference-CRM layout: segmented tabs, controlled so the header tiles can jump to them.
+  const [tab, setTab] = useState<string>('1');
+  useEffect(() => { setTab('1'); }, [lead?.id]);
 
   // Activity tab state
   const [activityTab, setActivityTab] = useState<'all' | 'call' | 'note'>('all');
@@ -488,66 +493,101 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
     }
   };
 
+  const changeStage = async (newStage: PipelineStage) => {
+    if (!canActDirectly || newStage === (lead.pipeline_stage || 'NEW')) return;
+    const now = new Date().toISOString();
+    const stage_timestamps = { ...((lead.stage_timestamps as Record<string, string>) || {}), [newStage]: now };
+    const { error } = await supabase.from('leads')
+      .update({ pipeline_stage: newStage, stage_timestamps, updated_at: now })
+      .eq('id', lead.id);
+    if (error) return message.error('فشل تحديث المرحلة');
+    supabase.from('lead_activities').insert({
+      lead_id: lead.id, user_id: user?.id, type: 'status_change',
+      body: `${lead.pipeline_stage || 'NEW'} → ${newStage}`,
+      org_id: lead.org_id ?? currentOrgId,
+    });
+    message.success('اتنقل لـ ' + stageOf(newStage).labelAr);
+    onAssigned?.();
+  };
+
+  const sub = [lead.company, sourceConfig?.labelAr || lead.source, lead.region].filter(Boolean);
+
   return (
-    <Drawer
-      title={
-        <div className="flex items-center justify-between">
-          <div>
-            <Title level={5} style={{ margin: 0 }}>{lead.name}</Title>
-            {lead.company && <Text type="secondary">{lead.company}</Text>}
-          </div>
-          <Button
-            type="primary"
-            icon={<EditOutlined />}
-            onClick={() => onEdit(lead)}
-            style={{ backgroundColor: '#D72B2B', borderColor: '#D72B2B' }}
-            size="small"
-          >
-            تعديل
-          </Button>
-        </div>
-      }
-      placement="right"
-      width={440}
+    <Sheet
       open={open}
       onClose={onClose}
+      wide
+      title={null}
+      headerExtra={
+        <button className="crm-btn crm-btn-soft crm-btn-sm" onClick={() => onEdit(lead)}><Pencil size={14} />تعديل</button>
+      }
     >
-      {/* Quick Actions */}
-      <div className="flex gap-2 mb-6 px-1">
+      {/* Header — same layout as the real-estate CRM lead sheet */}
+      <div className="-mt-2 mb-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-[24px] font-bold tracking-tight leading-tight m-0">{lead.name}</h2>
+            <div className="crm-sub text-[14px] mt-1 flex flex-wrap items-center gap-x-2">
+              {lead.phone && <span dir="ltr">{lead.phone}</span>}
+              {sub.map((x, i) => <span key={i}>{(lead.phone || i > 0) ? '· ' : ''}{x}</span>)}
+            </div>
+          </div>
+          <StageBadge stage={lead.pipeline_stage} />
+        </div>
+        <div className="grid grid-cols-4 gap-2 mt-4">
+          {lead.phone ? (
+            <a href={`tel:${lead.phone}`} className="crm-card crm-tile" style={{ color: 'var(--crm-blue)' }}><Phone size={19} />اتصال</a>
+          ) : lead.email ? (
+            <a href={`mailto:${lead.email}`} className="crm-card crm-tile" style={{ color: 'var(--crm-blue)' }}><Mail size={19} />بريد</a>
+          ) : (
+            <span className="crm-card crm-tile opacity-40"><Phone size={19} />اتصال</span>
+          )}
+          <button type="button" onClick={() => setTab('whatsapp')} className="crm-card crm-tile" style={{ color: 'var(--crm-green)' }}><MessageCircle size={19} />واتساب</button>
+          <button type="button" onClick={() => { setTab('calls'); setIsLoggingCall(true); }} className="crm-card crm-tile" style={{ color: 'var(--crm-ink)' }}><PhoneCall size={19} />سجّل مكالمة</button>
+          <Link href={`/boq?leadId=${lead.id}`} className="crm-card crm-tile" style={{ color: 'var(--crm-red)' }}><FileText size={19} />مقايسة</Link>
+        </div>
         {lead.phone && (
-          <>
+          <div className="mt-2 flex justify-end">
             <WhatsAppTemplateButton lead={lead} variant="button" />
-            <Tooltip title="اتصال (Call)">
-              <Button
-                icon={<PhoneOutlined />}
-                href={`tel:${lead.phone}`}
-              />
-            </Tooltip>
-          </>
+          </div>
         )}
-        {lead.email && (
-          <Tooltip title="بريد (Email)">
-            <Button
-              icon={<MailOutlined />}
-              href={`mailto:${lead.email}`}
+      </div>
+
+      {/* Stage picker — coloured chips like the real-estate CRM */}
+      <div className="mb-4">
+        <div className="crm-label px-1 mb-2">المرحلة</div>
+        <div className="flex flex-wrap gap-1.5 pb-1">
+          {PIPELINE_STAGES.map((s) => {
+            const on = s.value === (lead.pipeline_stage || 'NEW');
+            return (
+              <button key={s.value} type="button" className="crm-chip" data-on={on}
+                disabled={!canActDirectly}
+                title={!canActDirectly ? (lead.assigned_to_user ? 'فقط المالك أو قائد الفريق يمكنه تغيير المرحلة' : 'استلم الليد أولاً لتتمكن من تغيير مرحلته') : undefined}
+                style={on ? { background: s.color, color: '#fff' } : undefined}
+                onClick={() => changeStage(s.value as PipelineStage)}>{s.labelAr}</button>
+            );
+          })}
+        </div>
+        {lead.pipeline_stage === 'LOST' && canActDirectly && (
+          <div className="crm-card p-3 mt-2 crm-fade-in">
+            <Select
+              style={{ width: '100%' }}
+              defaultValue={lead.lost_reason ?? undefined}
+              placeholder="سبب الخسارة"
+              onChange={async (v) => {
+                await supabase.from('leads').update({ lost_reason: v }).eq('id', lead.id);
+                onAssigned?.();
+              }}
+              options={LOST_REASONS.map((r) => ({ value: r.value, label: r.labelAr }))}
             />
-          </Tooltip>
+          </div>
         )}
-        <Tooltip title="إنشاء مقايسة (Create BOQ)">
-          <Link href={`/boq?leadId=${lead.id}`}>
-            <Button
-              icon={<FileTextOutlined />}
-              type="primary"
-              ghost
-            />
-          </Link>
-        </Tooltip>
       </div>
 
       {/* Next Step (US5) — prominent at the top of the drawer */}
       <div className="mb-6 px-1">
         {nsEditing ? (
-          <div className="p-3 rounded-lg border border-dashed border-[#D72B2B] bg-red-50/40">
+          <div className="crm-card p-4">
             <Text strong className="block mb-2">الخطوة التالية (Next Step)</Text>
             <Input.TextArea
               rows={2}
@@ -578,9 +618,9 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
             </div>
           </div>
         ) : nextStep ? (
-          <div className="p-3 rounded-lg border border-blue-200 bg-blue-50">
+          <div className="crm-card p-4">
             <div className="flex items-center justify-between mb-1">
-              <Text strong style={{ fontSize: 12, color: '#1A6FD4' }}>⭐ الخطوة التالية</Text>
+              <span className="crm-label font-medium">الخطوة الجاية</span>
               {nextStep.due_date && (
                 <Tag
                   color={new Date(nextStep.due_date) < new Date() ? 'red' : 'blue'}
@@ -611,7 +651,7 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
           canActDirectly && isActiveStage && (
             <button
               onClick={openNsEditor}
-              className="w-full text-right p-3 rounded-lg border border-dashed border-gray-300 text-gray-500 hover:border-[#D72B2B] hover:text-[#D72B2B] transition-colors text-sm flex items-center gap-2"
+              className="crm-card w-full text-right p-3.5 crm-sub hover:text-[#C8102E] transition-colors text-[14px] flex items-center gap-2 border-0 cursor-pointer"
             >
               <PlusOutlined /> أضِف خطوة تالية (Next Step)
             </button>
@@ -619,8 +659,18 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
         )}
       </div>
 
+      <Seg<string> value={tab} onChange={setTab} options={[
+        { value: '1', label: 'البيانات' },
+        { value: 'calls', label: `المكالمات${calls.length ? ` ${calls.length}` : ''}` },
+        { value: 'whatsapp', label: <span data-tour="tab-whatsapp">واتساب</span> },
+        { value: '3', label: <span data-tour="tab-activity">النشاط</span> },
+        { value: '2', label: `المقايسات${boqs.length + fileCount ? ` ${boqs.length + fileCount}` : ''}` },
+      ]} />
+      <div className="h-4" />
       <Tabs
-        defaultActiveKey="1"
+        activeKey={tab}
+        onChange={setTab}
+        renderTabBar={() => <></>}
         items={[
           {
             key: '1',
@@ -628,7 +678,7 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
             children: (
               <>
                 {lead.assigned_user?.name && (
-                  <div className="flex items-center gap-2 mb-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                  <div className="crm-card flex items-center gap-2 mb-4 p-3">
                     <Tag color="blue" style={{ margin: 0 }}>المعين</Tag>
                     <Text strong>{lead.assigned_user.name}</Text>
                   </div>
@@ -650,57 +700,8 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
                 )}
                 <div data-tour="lead-details">
                 <Descriptions column={1} size="small" bordered className="mb-6">
-                  <Descriptions.Item label="مرحلة القمع (Pipeline Stage)">
-                    {canActDirectly ? (
-                      <>
-                        <Select
-                          size="small"
-                          value={lead.pipeline_stage || 'NEW'}
-                          style={{ width: '100%' }}
-                          onChange={async (v) => {
-                            const now = new Date().toISOString();
-                            const newStage = v as PipelineStage;
-                            const stage_timestamps = { ...((lead.stage_timestamps as Record<string, string>) || {}), [newStage]: now };
-                            const { error } = await supabase.from('leads')
-                              .update({ pipeline_stage: newStage, stage_timestamps, updated_at: now })
-                              .eq('id', lead.id);
-                            if (error) return message.error('فشل تحديث المرحلة');
-                            supabase.from('lead_activities').insert({
-                              lead_id: lead.id, user_id: user?.id, type: 'status_change',
-                              body: `${lead.pipeline_stage || 'NEW'} → ${newStage}`,
-                              org_id: lead.org_id ?? currentOrgId,
-                            });
-                            message.success('تم تحديث المرحلة');
-                            onAssigned?.();
-                          }}
-                          options={PIPELINE_STAGES.map((s) => ({
-                            value: s.value,
-                            label: `${s.emoji} ${s.labelAr}`,
-                          }))}
-                        />
-                        {lead.pipeline_stage === 'LOST' && (
-                          <div className="mt-2">
-                            <Select
-                              size="small"
-                              style={{ width: '100%' }}
-                              defaultValue={lead.lost_reason ?? undefined}
-                              placeholder="سبب الخسارة (Lost reason)"
-                              onChange={async (v) => {
-                                await supabase.from('leads').update({ lost_reason: v }).eq('id', lead.id);
-                                onAssigned?.();
-                              }}
-                              options={LOST_REASONS.map((r) => ({ value: r.value, label: r.labelAr }))}
-                            />
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <Tooltip title={lead.assigned_to_user ? 'فقط المالك أو قائد الفريق يمكنه تغيير المرحلة' : 'استلم الليد أولاً لتتمكن من تغيير مرحلته'}>
-                        <Tag color={PIPELINE_STAGES.find((s) => s.value === (lead.pipeline_stage || 'NEW'))?.color}>
-                          {PIPELINE_STAGES.find((s) => s.value === (lead.pipeline_stage || 'NEW'))?.labelAr || lead.pipeline_stage}
-                        </Tag>
-                      </Tooltip>
-                    )}
+                  <Descriptions.Item label="المرحلة">
+                    <StageBadge stage={lead.pipeline_stage} />
                   </Descriptions.Item>
                   {lead.deal_value != null && (
                     <Descriptions.Item label="قيمة الصفقة (Deal Value)">
@@ -1020,12 +1021,12 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
           },
           {
             key: 'whatsapp',
-            label: <span data-tour="tab-whatsapp">واتساب (WhatsApp)</span>,
+            label: 'واتساب',
             children: <WhatsAppThread leadId={lead.id} />,
           },
           {
             key: '3',
-            label: <span data-tour="tab-activity">النشاط (Activity)</span>,
+            label: 'النشاط',
             children: (
               <div className="space-y-3">
                 {/* Sub-tabs */}
@@ -1150,6 +1151,6 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
           },
         ]}
       />
-    </Drawer>
+    </Sheet>
   );
 }

@@ -1,0 +1,76 @@
+/* CRM look, copied from the Heliopolis Real Estate CRM (D:\heliopolis-crm,
+   app/globals.css + tailwind.config.ts). Scoped under .crm-scope so the rest
+   of HelioMax keeps its own style. HelioMax red replaces the reference gold. */
+.crm-scope {
+  --crm-ink: #1D1D1F; --crm-sub: #6E6E73; --crm-faint: #86868B;
+  --crm-line: rgba(0,0,0,.08); --crm-fill: rgba(118,118,128,.12);
+  --crm-canvas: #F5F5F7; --crm-red: #C8102E; --crm-blue: #0071E3; --crm-green: #1F9D55; --crm-amber: #E8900C;
+  font-family: var(--font-crm), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--crm-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.crm-scope .ant-typography, .crm-scope .ant-btn, .crm-scope .ant-select, .crm-scope .ant-input,
+.crm-scope .ant-tabs, .crm-scope .ant-descriptions, .crm-scope .ant-checkbox-wrapper,
+.crm-scope .ant-form, .crm-scope .ant-timeline, .crm-scope .ant-tag, .crm-scope .ant-picker { font-family: inherit; }
+
+.crm-card { background: #fff; border-radius: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 18px rgba(0,0,0,.04); }
+.crm-title-lg { font-size: 28px; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; margin: 0; }
+@media (min-width: 768px) { .crm-title-lg { font-size: 34px; } }
+.crm-title { font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
+.crm-label { font-size: 13px; color: var(--crm-sub); }
+.crm-sub { color: var(--crm-sub); }
+.crm-faint { color: var(--crm-faint); }
+
+.crm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 20px;
+  border-radius: 999px; font-size: 15px; font-weight: 500; border: 0; cursor: pointer; white-space: nowrap;
+  transition: transform .12s, background .15s, filter .15s; text-decoration: none; }
+.crm-btn:active { transform: scale(.97); }
+.crm-btn:disabled { opacity: .4; pointer-events: none; }
+.crm-btn-primary { background: var(--crm-ink); color: #fff; } .crm-btn-primary:hover { background: #000; color: #fff; }
+.crm-btn-red { background: var(--crm-red); color: #fff; } .crm-btn-red:hover { filter: brightness(1.08); color: #fff; }
+.crm-btn-soft { background: var(--crm-fill); color: var(--crm-ink); } .crm-btn-soft:hover { background: rgba(0,0,0,.1); color: var(--crm-ink); }
+.crm-btn-danger { background: rgba(224,52,43,.1); color: #E0342B; }
+.crm-btn-sm { height: 32px; padding: 0 14px; font-size: 13px; }
+.crm-icon-btn { width: 32px; height: 32px; border-radius: 999px; background: var(--crm-fill); display: grid; place-items: center; border: 0; cursor: pointer; color: var(--crm-ink); flex: none; }
+
+.crm-input { width: 100%; height: 44px; padding: 0 14px; border-radius: 11px; background: var(--crm-fill); border: 0;
+  font-size: 15px; color: var(--crm-ink); outline: none; font-family: inherit; transition: box-shadow .15s, background .15s; }
+.crm-input::placeholder { color: var(--crm-faint); }
+.crm-input:focus { background: #fff; box-shadow: 0 0 0 4px rgba(0,113,227,.2); }
+select.crm-input { height: 36px; width: auto; font-size: 13.5px; padding: 0 12px; cursor: pointer; }
+
+.crm-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--crm-fill); gap: 2px; max-width: 100%; overflow-x: auto; }
+.crm-seg > button { height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 500; color: rgba(29,29,31,.8);
+  background: transparent; border: 0; cursor: pointer; white-space: nowrap; transition: background .15s; font-family: inherit; }
+.crm-seg > button[data-on="true"] { background: #fff; color: var(--crm-ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+.crm-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px;
+  font-weight: 500; background: var(--crm-fill); color: rgba(29,29,31,.8); white-space: nowrap; border: 0; cursor: pointer; font-family: inherit; transition: background .15s; }
+.crm-chip:disabled { cursor: default; opacity: .7; }
+.crm-chip[data-on="true"] { background: var(--crm-ink); color: #fff; }
+
+.crm-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--crm-line); cursor: pointer; transition: background .15s; }
+.crm-row:last-child { border-bottom: 0; }
+.crm-row:hover { background: rgba(0,0,0,.02); }
+.crm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; flex: none; }
+.crm-glass { background: rgba(255,255,255,.72); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+
+.crm-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; font-size: 12.5px; border: 0; cursor: pointer; text-decoration: none; font-family: inherit; }
+.crm-tile:hover { filter: brightness(.97); }
+
+/* sheet */
+.crm-sheet-enter { animation: crmSheetIn .28s cubic-bezier(.32,.72,0,1); }
+@keyframes crmSheetIn { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 768px) { .crm-sheet-enter { animation: crmSideIn .3s cubic-bezier(.32,.72,0,1); } }
+@keyframes crmSideIn { from { transform: translateX(-28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.crm-fade-in { animation: crmFade .2s ease; } @keyframes crmFade { from { opacity: 0 } to { opacity: 1 } }
+.crm-no-scrollbar::-webkit-scrollbar { display: none; } .crm-no-scrollbar { scrollbar-width: none; }
+
+/* antd pieces that still live inside the lead sheet, made to match */
+.crm-scope .ant-descriptions-bordered .ant-descriptions-view { border: 0; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 18px rgba(0,0,0,.04); overflow: hidden; }
+.crm-scope .ant-descriptions-bordered .ant-descriptions-item-label { background: transparent; color: var(--crm-sub); font-size: 13px; border-inline-end: 0 !important; }
+.crm-scope .ant-descriptions-bordered .ant-descriptions-row { border-bottom: 1px solid var(--crm-line); }
+.crm-scope .ant-descriptions-bordered .ant-descriptions-row:last-child { border-bottom: 0; }
+.crm-scope .ant-descriptions-title { font-size: 13px; font-weight: 500; color: var(--crm-sub); }
+.crm-scope .ant-divider-inner-text { font-size: 13px; font-weight: 500; color: var(--crm-sub); }
+.crm-sheet-body .bg-gray-50 { background: #fff !important; border-color: transparent !important; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 18px rgba(0,0,0,.04); border-radius: 14px; }

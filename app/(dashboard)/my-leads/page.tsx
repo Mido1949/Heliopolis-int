@@ -2,25 +2,17 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  Table, Tag, Button, Input, Select, Space, Tooltip, Empty, Spin, Row, Col, Typography,
-} from 'antd';
-import {
-  SearchOutlined, EyeOutlined, WhatsAppOutlined, PhoneOutlined, ArrowRightOutlined, PlusOutlined,
-} from '@ant-design/icons';
-import type { ColumnsType } from 'antd/es/table';
+import { Search, Plus, FileText, Users, Phone, MessageCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { PIPELINE_STAGES, REGIONS } from '@/lib/constants';
-import { formatDate, getWhatsAppUrl } from '@/lib/utils';
+import { getWhatsAppUrl } from '@/lib/utils';
 import type { Lead, PipelineStage } from '@/types';
 import LeadDrawer from '../crm/LeadDrawer';
 import LeadFormModal from '../crm/LeadFormModal';
 import MyDayList from './MyDayList';
 import MyStatsStrip from './MyStatsStrip';
-import WelcomeHero from '@/components/dashboard/WelcomeHero';
-
-const { Title, Text } = Typography;
+import { Avatar, CrmScope, Empty, Loading, PageHeader, StageBadge, ago, dateTimeAr } from '../crm/ui';
 
 export default function MyLeadsPage() {
   const { user, profile } = useAuth();
@@ -51,7 +43,6 @@ export default function MyLeadsPage() {
         .order('updated_at', { ascending: false })
         .limit(200);
 
-      if (stageFilter) q = q.eq('pipeline_stage', stageFilter);
       if (regionFilter) q = q.eq('region', regionFilter);
       if (search) q = q.or(`name.ilike.%${search}%,phone.ilike.%${search}%,company.ilike.%${search}%`);
 
@@ -63,7 +54,7 @@ export default function MyLeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, supabase, stageFilter, regionFilter, search]);
+  }, [user, supabase, regionFilter, search]);
 
   useEffect(() => { fetchLeads(); }, [fetchLeads]);
 
@@ -86,195 +77,86 @@ export default function MyLeadsPage() {
     return () => { cancelled = true; };
   }, [searchParams, supabase]);
 
-  const columns: ColumnsType<Lead> = [
-    {
-      title: 'الاسم',
-      dataIndex: 'name',
-      key: 'name',
-      render: (text, record) => (
-        <div>
-          <div className="font-medium text-slate-800">{text}</div>
-          {record.company && <Text type="secondary" style={{ fontSize: 12 }}>{record.company}</Text>}
-        </div>
-      ),
-    },
-    {
-      title: 'الهاتف',
-      dataIndex: 'phone',
-      key: 'phone',
-      width: 160,
-      render: (phone) => phone || <Text type="secondary">—</Text>,
-    },
-    {
-      title: 'المشروع',
-      key: 'project',
-      width: 180,
-      render: (_, record) =>
-        record.project_description || record.project_capacity ? (
-          <div>
-            <div>{record.project_description || '—'}</div>
-            {record.project_capacity && (
-              <Text type="secondary" style={{ fontSize: 12 }}>{record.project_capacity} وحدة</Text>
-            )}
-          </div>
-        ) : (
-          <Text type="secondary">—</Text>
-        ),
-    },
-    {
-      title: 'المرحلة',
-      dataIndex: 'pipeline_stage',
-      key: 'pipeline_stage',
-      width: 140,
-      render: (stage: PipelineStage) => {
-        const cfg = PIPELINE_STAGES.find(s => s.value === stage);
-        return cfg ? <Tag color={cfg.color}>{cfg.labelAr}</Tag> : <Tag>{stage || 'NEW'}</Tag>;
-      },
-    },
-    {
-      title: 'المنطقة',
-      dataIndex: 'region',
-      key: 'region',
-      width: 120,
-      render: (r) => r || <Text type="secondary">—</Text>,
-    },
-    {
-      title: 'آخر تواصل',
-      dataIndex: 'last_contact_date',
-      key: 'last_contact_date',
-      width: 130,
-      render: (d) => d ? formatDate(d) : <Text type="secondary">—</Text>,
-    },
-    {
-      title: 'المتابعة القادمة',
-      dataIndex: 'next_follow_up',
-      key: 'next_follow_up',
-      width: 130,
-      render: (d) => d ? formatDate(d) : <Text type="secondary">—</Text>,
-    },
-    {
-      title: 'إجراءات',
-      key: 'actions',
-      width: 140,
-      render: (_, record) => (
-        <Space size="small">
-          <Tooltip title="عرض">
-            <Button data-tour="lead-view" size="small" icon={<EyeOutlined />} onClick={() => { setSelectedLead(record); setDrawerOpen(true); }} />
-          </Tooltip>
-          {record.phone && (
-            <Tooltip title="واتساب">
-              <Button size="small" icon={<WhatsAppOutlined />} style={{ color: '#25D366' }} href={getWhatsAppUrl(record.phone)} target="_blank" />
-            </Tooltip>
-          )}
-          {record.phone && (
-            <Tooltip title="اتصال">
-              <Button size="small" icon={<PhoneOutlined />} href={`tel:${record.phone}`} />
-            </Tooltip>
-          )}
-        </Space>
-      ),
-    },
-  ];
+  const visible = stageFilter ? leads.filter((l) => (l.pipeline_stage || 'NEW') === stageFilter) : leads;
+  const counts: Record<string, number> = {};
+  leads.forEach((l) => { const k = l.pipeline_stage || 'NEW'; counts[k] = (counts[k] ?? 0) + 1; });
+  const openLead = (l: Lead) => { setSelectedLead(l); setDrawerOpen(true); };
 
   return (
-    <div className="space-y-4">
-      <WelcomeHero
-        name={profile?.name || ''}
-        lang="ar"
-        subtitle="ده شغلك النهاردة — العملاء المعينين ليك واللي محتاجين إجراء"
-        actions={
-        <Space>
-          <Button
-            data-tour="new-lead"
-            icon={<PlusOutlined />}
-            onClick={() => { setEditingLead(null); setModalOpen(true); }}
-            type="primary"
-            style={{ backgroundColor: '#0D2137', borderColor: '#0D2137' }}
-          >
-            عميل جديد
-          </Button>
-          <Button
-            icon={<ArrowRightOutlined />}
-            onClick={() => router.push('/boq/new')}
-            type="primary"
-            style={{ backgroundColor: '#D72B2B', borderColor: '#D72B2B' }}
-          >
-            عرض سعر جديد
-          </Button>
-        </Space>
-        }
+    <CrmScope>
+      <PageHeader
+        title="عملائي"
+        subtitle={`أهلاً ${profile?.name || ''} · ${leads.length} عميل معاك`}
+        actions={<>
+          <button className="crm-btn crm-btn-soft" onClick={() => router.push('/boq/new')}><FileText size={16} />عرض سعر</button>
+          <button data-tour="new-lead" className="crm-btn crm-btn-primary" onClick={() => { setEditingLead(null); setModalOpen(true); }}><Plus size={17} />عميل</button>
+        </>}
       />
 
-      <MyStatsStrip reloadToken={mydayReload} />
+      <div className="mb-5"><MyStatsStrip reloadToken={mydayReload} /></div>
 
       {/* My Day — prioritized action list (SLA-red + due next steps) */}
-      <div data-tour="myday">
-        <Title level={5} style={{ margin: '4px 0' }}>🗓️ يومي (My Day)</Title>
-        <Text type="secondary" className="block mb-2">العملاء اللي محتاجين إجراء دلوقتي — متأخرين في المرحلة أو خطوة مستحقة</Text>
-        <MyDayList
-          reloadToken={mydayReload}
-          onOpen={(l) => { setSelectedLead(l); setDrawerOpen(true); }}
-        />
-      </div>
-
-      <div data-tour="lead-search" className="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
-        <Row gutter={[12, 12]}>
-          <Col xs={24} md={10}>
-            <Input
-              placeholder="بحث بالاسم / الهاتف / الشركة"
-              prefix={<SearchOutlined />}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              allowClear
-            />
-          </Col>
-          <Col xs={12} md={7}>
-            <Select
-              placeholder="المرحلة"
-              value={stageFilter}
-              onChange={setStageFilter}
-              allowClear
-              className="w-full"
-              options={PIPELINE_STAGES.map(s => ({ value: s.value, label: s.labelAr }))}
-            />
-          </Col>
-          <Col xs={12} md={7}>
-            <Select
-              placeholder="المنطقة"
-              value={regionFilter}
-              onChange={setRegionFilter}
-              allowClear
-              className="w-full"
-              options={REGIONS.map(r => ({ value: r.value, label: r.labelAr }))}
-            />
-          </Col>
-        </Row>
-      </div>
-
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center"><Spin /></div>
-        ) : leads.length === 0 ? (
-          <div className="p-12">
-            <Empty
-              description={
-                <div>
-                  <div className="text-slate-700 font-semibold mb-1">مفيش عملاء ليك لسه</div>
-                  <Text type="secondary">ابدأ بتسجيل عميل من زر «＋ عميل جديد» فوق، أو اطلب عميل من بورد الـ CRM 🪄</Text>
-                </div>
-              }
-            />
+      <section data-tour="myday" className="mb-6">
+        <div className="flex items-end justify-between px-1 mb-2">
+          <div>
+            <h3 className="crm-title m-0">يومي</h3>
+            <p className="crm-sub text-[13.5px] m-0">اللي محتاجين إجراء دلوقتي: متأخرين في المرحلة أو خطوة مستحقة</p>
           </div>
-        ) : (
-          <Table
-            rowKey="id"
-            columns={columns}
-            dataSource={leads}
-            pagination={{ pageSize: 20, showSizeChanger: false }}
-            scroll={{ x: 800 }}
-          />
-        )}
+        </div>
+        <MyDayList reloadToken={mydayReload} onOpen={openLead} />
+      </section>
+
+      <div data-tour="lead-search" className="space-y-3 mb-4">
+        <div className="relative">
+          <Search size={17} className="absolute right-3.5 top-1/2 -translate-y-1/2 crm-faint" />
+          <input className="crm-input !pr-10" placeholder="ابحث بالاسم أو الرقم أو الشركة" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-1.5 items-center">
+          <button className="crm-chip" data-on={!stageFilter} onClick={() => setStageFilter(undefined)}>الكل <span className="opacity-60">{leads.length}</span></button>
+          {PIPELINE_STAGES.map((s) => (
+            <button key={s.value} className="crm-chip" data-on={stageFilter === s.value}
+              onClick={() => setStageFilter(stageFilter === s.value ? undefined : (s.value as PipelineStage))}>
+              {s.labelAr} <span className="opacity-60">{counts[s.value] ?? 0}</span>
+            </button>
+          ))}
+          <select className="crm-input mr-auto" value={regionFilter ?? ''} onChange={(e) => setRegionFilter(e.target.value || undefined)}>
+            <option value="">كل المناطق</option>
+            {REGIONS.map((r) => <option key={r.value} value={r.value}>{r.labelAr}</option>)}
+          </select>
+        </div>
       </div>
+
+      {loading ? <Loading /> : visible.length === 0 ? (
+        <Empty icon={<Users size={22} />} title="مفيش عملاء هنا"
+          text={search || stageFilter ? 'جرّب بحث أو مرحلة تانية' : 'سجّل عميل من «+ عميل» فوق، أو استلم عميل من لوحة الـ CRM'} />
+      ) : (
+        <div className="crm-card overflow-hidden">
+          {visible.map((l, i) => (
+            <div key={l.id} className="crm-row" onClick={() => openLead(l)} data-tour={i === 0 ? 'lead-view' : undefined}>
+              <Avatar name={l.name} size={38} />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-[15px] truncate">{l.name}</span>
+                  {(l.pipeline_stage || 'NEW') === 'NEW' && <span className="crm-dot" style={{ background: 'var(--crm-blue)' }} />}
+                </div>
+                <div className="text-[13px] crm-sub truncate">
+                  {[l.company, l.project_description, l.project_capacity ? `${l.project_capacity} وحدة` : null, REGIONS.find((r) => r.value === l.region)?.labelAr || l.region].filter(Boolean).join(' · ') || (l.phone ? <span dir="ltr">{l.phone}</span> : '—')}
+                </div>
+              </div>
+              <div className="hidden sm:flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                {l.phone && <a href={`tel:${l.phone}`} className="crm-icon-btn" style={{ color: 'var(--crm-blue)' }} title="اتصال"><Phone size={15} /></a>}
+                {l.phone && <a href={getWhatsAppUrl(l.phone)} target="_blank" rel="noopener noreferrer" className="crm-icon-btn" style={{ color: 'var(--crm-green)' }} title="واتساب"><MessageCircle size={15} /></a>}
+              </div>
+              <div className="flex flex-col items-end gap-1 shrink-0">
+                <StageBadge stage={l.pipeline_stage} />
+                <span className="text-[12px] crm-faint">
+                  {l.next_follow_up ? 'متابعة ' + dateTimeAr(l.next_follow_up) : l.last_contact_date ? 'آخر تواصل ' + ago(l.last_contact_date) : ago(l.created_at)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <LeadDrawer
         lead={selectedLead}
@@ -289,6 +171,6 @@ export default function MyLeadsPage() {
         onClose={() => setModalOpen(false)}
         onSaved={() => { fetchLeads(); setMydayReload((n) => n + 1); }}
       />
-    </div>
+    </CrmScope>
   );
 }
