@@ -15,8 +15,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
-// Higher intent form (2026-11-30). Other forms are found from leads already saved.
-const KNOWN_FORMS = ['1596471609182181'];
+// Higher intent forms: 2026-11-30, and 2026-12-07 (plan question). Other forms are found from leads already saved.
+const KNOWN_FORMS = ['1596471609182181', '1490325669943788'];
 
 interface GraphLead {
   id: string;
