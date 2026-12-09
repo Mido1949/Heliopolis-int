@@ -9,16 +9,17 @@ const q=new URLSearchParams(location.search),t=q.get('t')||'dark',d=q.get('d')||
 const logo=t=='dark'?'hm-white.png':'hm-dark.png';
 const hp=t=='dark'?'hp-logo-white.png':'hp-logo.png';
 const phone=`<div class="c" style="top:__T__px;font-family:Outfit;font-weight:700;font-size:__F__px;letter-spacing:.06em;direction:ltr">${q.get('p')||'05X XXX XXXX'}</div>`;
-const hpName=(top,fs)=>`<div class="c ar" style="top:${top}px;font-size:${fs}px;font-weight:800;line-height:1.1">هليوبوليس انترناشونال</div>`;
+const hpName=(top,fs)=>`<div class="c ar" style="top:${top}px;font-size:${fs}px;font-weight:800;line-height:1.1">هليوبلس للاستثمار</div>`;
+const wm=(top,s)=>`<div class="c" style="top:${top}px;font-family:Outfit;font-weight:700;font-size:${Math.round(64*s)}px;letter-spacing:.14em;line-height:1">HELIOPOLIS</div><div class="c lab" style="top:${top+Math.round(76*s)}px;font-size:${Math.round(21*s)}px;letter-spacing:.5em;padding-left:.5em;color:var(--ink);font-weight:500">FOR INVESTMENT</div>`;
 const sep=(y)=>field(document.getElementById('s'),{w:600,h:480,y0:y,n:4,gap:5,amp:5,len:600,color:'#C9993A',op:[.5,1],sw:2.2});
 if(d=='C'){ // company + brand + phone
- r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:6px;left:215px;width:170px">${hpName(138,38)}<img src="${logo}" style="position:absolute;top:238px;left:185px;width:230px"><div class="c ar" style="top:316px;font-size:32px;font-weight:900;line-height:1.1">هليوماكس</div>`+phone.replace('__T__',398).replace('__F__',40));
+ r.insertAdjacentHTML('beforeend',`${wm(26,.85)}${hpName(118,40)}<img src="${logo}" style="position:absolute;top:238px;left:185px;width:230px"><div class="c ar" style="top:316px;font-size:32px;font-weight:900;line-height:1.1">هليوماكس</div>`+phone.replace('__T__',398).replace('__F__',40));
  sep(214);
 }else if(d=='D'){ // company only
- r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:28px;left:150px;width:300px">${hpName(268,54)}`);
- sep(380);
+ r.insertAdjacentHTML('beforeend',`${wm(90,1.25)}${hpName(250,62)}`);
+ sep(360);
 }else if(d=='E'){ // company + phone
- r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:14px;left:170px;width:260px">${hpName(222,50)}`+phone.replace('__T__',372).replace('__F__',50));
+ r.insertAdjacentHTML('beforeend',`${wm(52,1.15)}${hpName(198,58)}`+phone.replace('__T__',372).replace('__F__',50));
  sep(338);
 }else if(d=='A'){
  r.insertAdjacentHTML('beforeend',`<img src="${logo}" style="position:absolute;top:70px;left:60px;width:480px"><div class="c ar" style="top:270px;font-size:92px;font-weight:900;line-height:1.1">هليوماكس</div>`);
