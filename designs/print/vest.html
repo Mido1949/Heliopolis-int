@@ -7,7 +7,20 @@ svg{position:absolute;inset:0}
 <script>
 const q=new URLSearchParams(location.search),t=q.get('t')||'dark',d=q.get('d')||'A',r=document.getElementById('r');r.classList.add(t);
 const logo=t=='dark'?'hm-white.png':'hm-dark.png';
-if(d=='A'){
+const hp=t=='dark'?'hp-logo-white.png':'hp-logo.png';
+const phone=`<div class="c" style="top:__T__px;font-family:Outfit;font-weight:700;font-size:__F__px;letter-spacing:.06em;direction:ltr">${q.get('p')||'05X XXX XXXX'}</div>`;
+const hpName=(top,fs)=>`<div class="c ar" style="top:${top}px;font-size:${fs}px;font-weight:800;line-height:1.1">هليوبوليس انترناشونال</div>`;
+const sep=(y)=>field(document.getElementById('s'),{w:600,h:480,y0:y,n:4,gap:5,amp:5,len:600,color:'#C9993A',op:[.5,1],sw:2.2});
+if(d=='C'){ // company + brand + phone
+ r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:6px;left:215px;width:170px">${hpName(138,38)}<img src="${logo}" style="position:absolute;top:238px;left:185px;width:230px"><div class="c ar" style="top:316px;font-size:32px;font-weight:900;line-height:1.1">هليوماكس</div>`+phone.replace('__T__',398).replace('__F__',40));
+ sep(214);
+}else if(d=='D'){ // company only
+ r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:28px;left:150px;width:300px">${hpName(268,54)}`);
+ sep(380);
+}else if(d=='E'){ // company + phone
+ r.insertAdjacentHTML('beforeend',`<img src="${hp}" style="position:absolute;top:14px;left:170px;width:260px">${hpName(222,50)}`+phone.replace('__T__',372).replace('__F__',50));
+ sep(338);
+}else if(d=='A'){
  r.insertAdjacentHTML('beforeend',`<img src="${logo}" style="position:absolute;top:70px;left:60px;width:480px"><div class="c ar" style="top:270px;font-size:92px;font-weight:900;line-height:1.1">هليوماكس</div>`);
 }else{
  r.insertAdjacentHTML('beforeend',`<img src="${logo}" style="position:absolute;top:34px;left:100px;width:400px"><div class="c ar" style="top:190px;font-size:74px;font-weight:900;line-height:1.1">هليوماكس</div>
