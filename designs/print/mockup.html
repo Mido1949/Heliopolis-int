@@ -1,0 +1,45 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0}body{background:transparent}
+.w{width:800px;height:1000px;position:relative;background:radial-gradient(70% 60% at 50% 45%,#F4F5F7,#D9DCE1)}
+svg{position:absolute;inset:0}
+.print{position:absolute;left:180px;top:150px;width:440px;height:352px}
+.print img{width:100%;height:100%;opacity:.96}
+.cap{position:absolute;bottom:26px;left:0;right:0;text-align:center;font:500 14px/1 Jura,monospace;letter-spacing:.3em;color:#7A8290}
+@font-face{font-family:Jura;font-weight:500;src:url(fonts/Jura-Medium.ttf)}
+</style></head><body><div class="w">
+<svg viewBox="0 0 800 1000" width="800" height="1000">
+<defs>
+ <path id="vest" d="M300 70 Q400 104 500 70 L592 92 C600 250 638 372 700 418 L708 948 Q400 962 92 948 L100 418 C162 372 200 250 208 92 Z"/>
+ <clipPath id="clip"><use href="#vest"/></clipPath>
+ <pattern id="mesh" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.3" fill="#000" fill-opacity=".10"/></pattern>
+ <linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".18" stop-color="#000" stop-opacity="0"/><stop offset=".82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></linearGradient>
+ <linearGradient id="vshade" y1="0" y2="1" x1="0" x2="0"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+ <linearGradient id="refl" y1="0" y2="1" x1="0" x2="0"><stop offset="0" stop-color="#E9ECEF"/><stop offset=".45" stop-color="#B9BFC6"/><stop offset=".55" stop-color="#CDD2D7"/><stop offset="1" stop-color="#9FA6AE"/></linearGradient>
+ <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="url(#refl)"/><circle cx="2" cy="2" r=".7" fill="#fff" fill-opacity=".55"/></pattern>
+ <filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0"/></filter>
+ <filter id="drop" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="18" stdDeviation="18" flood-opacity=".28"/></filter>
+</defs>
+<g filter="url(#drop)"><use href="#vest" id="body" fill="#F26B1D"/></g>
+<g clip-path="url(#clip)">
+ <rect width="800" height="1000" fill="url(#mesh)"/>
+ <rect x="0" y="690" width="800" height="54" fill="url(#dots)"/>
+ <rect x="0" y="800" width="800" height="54" fill="url(#dots)"/>
+ <g stroke="#000" stroke-opacity=".18" stroke-width="1.4" stroke-dasharray="5 4" fill="none">
+  <path d="M0 694H800M0 740H800M0 804H800M0 850H800"/>
+ </g>
+ <rect width="800" height="1000" fill="url(#shade)"/><rect width="800" height="1000" fill="url(#vshade)"/>
+ <rect width="800" height="1000" filter="url(#noise)"/>
+</g>
+<use href="#vest" fill="none" id="edge" stroke="#000" stroke-opacity=".28" stroke-width="10"/>
+<use href="#vest" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="1.2" stroke-dasharray="6 5" transform="translate(400 500) scale(.975) translate(-400 -500)"/>
+</svg>
+<div class="print"><img id="p"></div>
+<svg viewBox="0 0 800 1000" width="800" height="1000" style="mix-blend-mode:multiply;pointer-events:none"><g clip-path="url(#clip2)"><clipPath id="clip2"><path d="M300 70 Q400 104 500 70 L592 92 C600 250 638 372 700 418 L708 948 Q400 962 92 948 L100 418 C162 372 200 250 208 92 Z"/></clipPath><rect width="800" height="1000" fill="url(#mesh2)"/></g>
+<defs><pattern id="mesh2" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="#fff"/><circle cx="3.5" cy="3.5" r="1.3" fill="#000" fill-opacity=".10"/></pattern></defs></svg>
+<div class="cap" id="cap"></div>
+</div><script>
+const q=new URLSearchParams(location.search);
+document.getElementById('body').setAttribute('fill',q.get('c')||'#F26B1D');
+document.getElementById('p').src=q.get('img');
+document.getElementById('cap').textContent=q.get('cap')||'';
+</script></body></html>
