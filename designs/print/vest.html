@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+.v{width:600px;height:480px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.dark{--ink:#fff;--accent:var(--gold2)} .light{--ink:var(--navy);--accent:var(--navy)}
+.hp{width:300px}
+.n-ar{white-space:nowrap;text-align:center;font-size:50px;font-weight:800;color:var(--ink);line-height:1.2;margin-top:6px}
+.n-en{font-size:22px;font-weight:700;color:var(--ink);letter-spacing:5px}
+.sep{width:260px;height:3px;background:var(--accent);margin:16px 0 14px;opacity:.9}
+.hm{width:280px}
+.hm-ar{white-space:nowrap;font-size:40px;font-weight:900;color:var(--ink);line-height:1.1;margin-top:4px}
+.ph{margin-top:12px;font-size:40px;font-weight:800;color:var(--ink);letter-spacing:2px;display:flex;align-items:center;gap:12px;direction:ltr}
+.ph svg{width:36px;height:36px;fill:var(--ink)}
+.B .hp{width:210px}.B .n-ar{white-space:nowrap;text-align:center;font-size:38px;margin-top:0}.B .n-en{font-size:17px}
+</style></head><body>
+<div id="root" class="v"></div>
+<script>
+const q=new URLSearchParams(location.search),t=q.get('t')||'dark',d=q.get('d')||'A';
+const r=document.getElementById('root');r.classList.add(t,d);
+const hp=t=='dark'?'hp-logo-white.png':'hp-logo.png', hm=t=='dark'?'hm-white.png':'hm-dark.png';
+let h=`<img class="hp" src="${hp}"><div class="n-ar ar">هليوبوليس انترناشونال</div>`;
+if(d=='A') h=`<img class="hp" style="width:340px" src="${hp}"><div class="n-ar ar" style="font-size:46px;margin-top:14px">هليوبوليس انترناشونال</div>`;
+else h+=`<div class="sep"></div><img class="hm" src="${hm}"><div class="hm-ar ar">هليوماكس</div>
+<div class="ph en"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>${q.get('p')||'05X XXX XXXX'}</div>`;
+r.innerHTML=h;
+</script></body></html>

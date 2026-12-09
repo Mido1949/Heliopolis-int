@@ -1,0 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=Montserrat:wght@600;700;800&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:transparent}
+.ar{font-family:'Cairo',sans-serif;direction:rtl}
+.en{font-family:'Montserrat',sans-serif}
+:root{--navy:#0B2140;--gold:#C9993A;--gold2:#E8C872}
