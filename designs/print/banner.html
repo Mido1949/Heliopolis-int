@@ -1,29 +1,21 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
-.b{width:850px;height:2000px;position:relative;overflow:hidden;background:linear-gradient(180deg,#fff 0%,#FBF8F1 55%,#F3ECDD 100%)}
-.top{position:absolute;top:0;left:0;right:0;height:14px;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold))}
-.logo{position:absolute;top:150px;left:50%;transform:translateX(-50%);width:640px}
-.arname{position:absolute;top:700px;width:100%;text-align:center;font-size:78px;font-weight:800;white-space:nowrap;color:var(--navy);letter-spacing:0}
-.div{position:absolute;top:855px;left:50%;transform:translateX(-50%);width:420px;height:4px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
-.div:after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;background:var(--gold);transform:translate(-50%,-50%) rotate(45deg)}
-.tag-ar{position:absolute;top:920px;width:100%;text-align:center;font-size:52px;font-weight:700;color:var(--navy)}
-.tag-en{position:absolute;top:1010px;width:100%;text-align:center;font-size:30px;font-weight:600;letter-spacing:6px;color:var(--gold)}
-.band{position:absolute;left:0;right:0;top:1230px;height:770px;background:radial-gradient(120% 80% at 50% 0%,#14345F 0%,var(--navy) 60%,#071528 100%)}
-.band:before{content:"";position:absolute;top:0;left:0;right:0;height:8px;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold))}
-.wave{position:absolute;top:-120px;left:-10%;width:120%;height:240px;border-radius:50%;border-bottom:6px solid rgba(232,200,114,.0)}
-.lbl{position:absolute;top:90px;width:100%;text-align:center;color:var(--gold2);font-size:30px;font-weight:700}
-.hm{position:absolute;top:130px;left:50%;transform:translateX(-50%);width:600px}
-.hm-ar{position:absolute;top:400px;width:100%;text-align:center;color:#fff;font-size:92px;font-weight:900}
-.hm-sub{position:absolute;top:540px;width:100%;text-align:center;color:#8FD3FF;font-size:34px;font-weight:700}
+<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="lf.css"><script src="waves.js"></script><style>
+.b{width:850px;height:2000px;position:relative;overflow:hidden;background:radial-gradient(90% 55% at 50% 52%,#123050 0%,#0D2137 55%,#081627 100%)}
+svg{position:absolute;inset:0}
+.c{position:absolute;left:0;right:0;text-align:center;color:#fff}
+.m{position:absolute;left:70px;right:70px;display:flex;justify-content:space-between;color:rgba(255,255,255,.55);font-size:15px}
+.tick{position:absolute;left:70px;right:70px;height:1px;background:rgba(255,255,255,.22)}
 </style></head><body><div class="b">
-<div class="top"></div>
-<img class="logo" src="hp-logo.png">
-<div class="arname ar">هليوبوليس انترناشونال</div>
-<div class="div"></div>
-<div class="tag-ar ar">حلول التكييف المركزي VRF</div>
-<div class="tag-en en">CENTRAL AIR CONDITIONING SOLUTIONS</div>
-<div class="band">
- 
- <img class="hm" src="hm-white.png">
- <div class="hm-ar ar">هليوماكس</div>
- <div class="hm-sub ar">لتكنولوجيا الهواء</div>
-</div></div></body></html>
+<svg id="s" width="850" height="2000"></svg>
+<div class="m lab" style="top:86px"><span>HM · 01</span><span>AIR TECHNOLOGY</span></div>
+<div class="tick" style="top:122px"></div>
+<img src="hm-white.png" style="position:absolute;top:250px;left:85px;width:680px">
+<div class="c ar" style="top:530px;font-size:128px;font-weight:900;line-height:1.1">هليوماكس</div>
+<div class="c ar" style="top:720px;font-size:40px;font-weight:300;color:rgba(255,255,255,.82)">لتكنولوجيا الهواء</div>
+<div class="c ar" style="top:1440px;font-size:62px;font-weight:700">تكييف VRF المركزي</div>
+<div class="c lab" style="top:1580px;font-size:20px;color:var(--blue)">VRF CENTRAL AIR CONDITIONING</div>
+<div class="tick" style="top:1690px"></div>
+<div class="m lab" style="top:1712px"><span>EST. 2016</span><span>DC INVERTER</span><span>T1 · 43°C</span></div>
+</div><script>
+const s=document.getElementById('s');
+field(s,{w:850,h:2000,y0:930,n:46,gap:8.4,amp:70,len:900,phase:0.3,color:'#00A1EA',op:[.12,.95],sw:1.6,skew:1.1});
+</script></body></html>
