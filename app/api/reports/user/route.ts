@@ -3,60 +3,20 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import type { CookieOptions } from '@supabase/ssr';
+import { buildUserReport } from '@/lib/reports/userReport';
+import type { UserReportInput } from '@/lib/reports/userReportCore';
 
 export const dynamic = 'force-dynamic';
 
 const LEADER_ROLES = ['admin', 'Manager', 'CS Team Leader', 'Tech Team Leader'];
 
-interface LeadRow {
-  id: string;
-  name: string | null;
-  phone: string | null;
-  company: string | null;
-  source: string | null;
-  pipeline_stage: string | null;
-  deal_value: number | null;
-  region: string | null;
-  last_contact_date: string | null;
-  next_follow_up: string | null;
-  created_at: string;
-  updated_at: string | null;
-}
-
-interface CallRow {
-  id: string;
-  created_at: string;
-  outcome: string | null;
-  duration_minutes: number | null;
-  notes: string | null;
-}
-
-interface BoqRow {
-  id: string;
-  boq_number: string | null;
-  customer_name: string | null;
-  status: string | null;
-  grand_total: number | null;
-  created_at: string;
-}
-
-/** RFC 4180 quoting — a stray comma or newline must not shift columns. */
-function csvCell(value: unknown): string {
-  const s = value === null || value === undefined ? '' : String(value);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-function toCsv(rows: (string | number | null)[][]): string {
-  // BOM so Excel on Windows opens the Arabic headers as UTF-8.
-  return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-}
-
 /**
  * GET /api/reports/user?userId=&from=&to=
  *
- * One team member's full activity over a date range, as a CSV that can be
- * downloaded and sent on. A leader may request any member of their own org; a
- * rep may request only their own.
+ * One team member's report over a date range, as a formatted Excel file:
+ * day by day, today's summary and analysis, their calls, and the clients they
+ * worked. Days are Cairo days. A leader may request any member of their own
+ * org; a rep may request only their own.
  */
 export async function GET(request: NextRequest) {
   const cookieStore = cookies();
@@ -90,20 +50,21 @@ export async function GET(request: NextRequest) {
   const from = searchParams.get('from');
   const to = searchParams.get('to');
 
-  if (!userId || !from || !to) {
+  if (!userId || !from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
     return NextResponse.json({ error: 'userId, from and to are required' }, { status: 400 });
   }
 
   // A leader exports anyone in their own org; anyone else may export only
-  // themselves, which is the download button on /my-report. Same CSV either
+  // themselves, which is the download button on /my-report. Same file either
   // way, and the org check below still applies to both.
   const isSelf = userId === user.id;
   if (!caller || (!isSelf && !LEADER_ROLES.includes(caller.role))) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
 
-  const fromISO = `${from}T00:00:00.000Z`;
-  const toISO = `${to}T23:59:59.999Z`;
+  // Cairo days (Egypt is UTC+2 all year).
+  const fromISO = new Date(`${from}T00:00:00+02:00`).toISOString();
+  const toISO = new Date(`${to}T23:59:59.999+02:00`).toISOString();
 
   // Service role so a leader can read a team member's rows regardless of the
   // row-level policies written for that member. Org isolation is re-applied
@@ -123,109 +84,61 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'not found' }, { status: 404 });
   }
 
-  const [assignedRes, createdRes, callsRes, boqsRes] = await Promise.all([
+  const [leadsRes, callsRes, waRes] = await Promise.all([
     admin
       .from('leads')
-      .select('id, name, phone, company, source, pipeline_stage, deal_value, region, last_contact_date, next_follow_up, created_at, updated_at')
+      .select('id, name, phone, source, pipeline_stage, deal_value, last_contact_date, next_follow_up, created_at, stage_timestamps, lost_reason')
       .eq('org_id', caller.org_id)
       .eq('assigned_to_user', userId)
-      .order('updated_at', { ascending: false }),
-    admin
-      .from('leads')
-      .select('id, created_at')
-      .eq('org_id', caller.org_id)
-      .eq('created_by', userId)
-      .gte('created_at', fromISO)
-      .lte('created_at', toISO),
+      .is('archived_at', null)
+      .limit(5000),
     admin
       .from('call_logs')
-      .select('id, created_at, outcome, duration_minutes, notes')
+      .select('lead_id, created_at, outcome, duration_minutes, notes')
       .eq('created_by', userId)
       .gte('created_at', fromISO)
       .lte('created_at', toISO)
-      .order('created_at', { ascending: false }),
+      .limit(5000),
     admin
-      .from('boqs')
-      .select('id, boq_number, customer_name, status, grand_total, created_at')
-      .eq('org_id', caller.org_id)
-      .eq('created_by', userId)
+      .from('wa_messages')
+      .select('lead_id, created_at')
+      .eq('sent_by', userId)
+      .eq('direction', 'out')
       .gte('created_at', fromISO)
       .lte('created_at', toISO)
-      .order('created_at', { ascending: false }),
+      .limit(5000),
   ]);
+  const failed = leadsRes.error || callsRes.error || waRes.error;
+  if (failed) return NextResponse.json({ error: failed.message }, { status: 500 });
 
-  const allAssigned = (assignedRes.data || []) as LeadRow[];
-  const calls = (callsRes.data || []) as CallRow[];
-  const boqs = (boqsRes.data || []) as BoqRow[];
+  const leads = (leadsRes.data || []) as UserReportInput['leads'];
+  const calls = (callsRes.data || []) as UserReportInput['calls'];
 
-  // "Touched in range" = created or last updated inside it, so a lead the rep
-  // worked on this week shows up even if it arrived last month.
-  const inRange = allAssigned.filter(l => {
-    const created = l.created_at >= fromISO && l.created_at <= toISO;
-    const updated = !!l.updated_at && l.updated_at >= fromISO && l.updated_at <= toISO;
-    return created || updated;
+  // Calls on leads someone else now owns still need a name in the calls sheet.
+  const owned = new Set(leads.map((l) => l.id));
+  const others = Array.from(new Set(calls.map((c) => c.lead_id).filter((id): id is string => !!id && !owned.has(id))));
+  const leadNames: UserReportInput['leadNames'] = {};
+  if (others.length) {
+    const { data } = await admin.from('leads').select('id, name, phone').eq('org_id', caller.org_id).in('id', others);
+    for (const r of data || []) leadNames[r.id] = { name: r.name, phone: r.phone };
+  }
+
+  const wb = await buildUserReport({
+    person: { name: target.name || 'موظف', role: target.role || '' },
+    from, to, leads, calls,
+    waSent: (waRes.data || []) as UserReportInput['waSent'],
+    leadNames,
   });
-
-  const won = inRange.filter(l => l.pipeline_stage === 'WON');
-  const lost = inRange.filter(l => l.pipeline_stage === 'LOST');
-  const activeValue = allAssigned
-    .filter(l => !['WON', 'LOST', 'POSTPONED'].includes(l.pipeline_stage || 'NEW'))
-    .reduce((sum, l) => sum + Number(l.deal_value || 0), 0);
-  const wonValue = won.reduce((sum, l) => sum + Number(l.deal_value || 0), 0);
-
-  const rows: (string | number | null)[][] = [];
-
-  rows.push([`تقرير ${target.name} — ${target.role}`]);
-  rows.push([`من ${from} إلى ${to}`]);
-  rows.push([]);
-
-  rows.push(['=== الملخص (Summary) ===']);
-  rows.push(['البند', 'القيمة']);
-  rows.push(['عملاء مسندين (إجمالي)', allAssigned.length]);
-  rows.push(['عملاء اتحرك عليهم في الفترة', inRange.length]);
-  rows.push(['عملاء سجّلهم بنفسه', (createdRes.data || []).length]);
-  rows.push(['مكالمات مسجلة', calls.length]);
-  rows.push(['عروض أسعار أنشأها', boqs.length]);
-  rows.push(['صفقات مكتملة (WON)', won.length]);
-  rows.push(['صفقات خسرانة (LOST)', lost.length]);
-  rows.push(['قيمة الصفقات المكتملة (EGP)', wonValue]);
-  rows.push(['قيمة خط الأنابيب النشط (EGP)', activeValue]);
-  rows.push([]);
-
-  rows.push(['=== العملاء المسندين (Assigned leads) ===']);
-  rows.push([
-    'الاسم', 'الهاتف', 'الشركة', 'المصدر', 'المرحلة', 'قيمة الصفقة',
-    'المنطقة', 'آخر تواصل', 'المتابعة القادمة', 'تاريخ الإنشاء',
-  ]);
-  for (const l of allAssigned) {
-    rows.push([
-      l.name, l.phone, l.company, l.source, l.pipeline_stage, l.deal_value,
-      l.region, l.last_contact_date, l.next_follow_up, l.created_at.slice(0, 10),
-    ]);
-  }
-  rows.push([]);
-
-  rows.push(['=== المكالمات (Calls) ===']);
-  rows.push(['التاريخ', 'النتيجة', 'المدة (دقيقة)', 'ملاحظات']);
-  for (const c of calls) {
-    rows.push([c.created_at.slice(0, 10), c.outcome, c.duration_minutes, c.notes]);
-  }
-  rows.push([]);
-
-  rows.push(['=== عروض الأسعار (BOQs) ===']);
-  rows.push(['رقم العرض', 'العميل', 'الحالة', 'الإجمالي', 'التاريخ']);
-  for (const b of boqs) {
-    rows.push([b.boq_number, b.customer_name, b.status, b.grand_total, b.created_at.slice(0, 10)]);
-  }
+  const buffer = await wb.xlsx.writeBuffer();
 
   // Keep the filename to plain ASCII so it survives every OS and shell; the
-  // readable Arabic name is already the first row inside the file.
+  // readable Arabic name is the title inside the file.
   const safeName = (target.name || 'user').replace(/[^A-Za-z0-9_-]+/g, '-') || 'user';
 
-  return new NextResponse(toCsv(rows), {
+  return new NextResponse(buffer as ArrayBuffer, {
     headers: {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName}-${from}_${to}.csv`)}`,
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${safeName}-${from}_${to}.xlsx`)}`,
       'Cache-Control': 'no-store',
     },
   });

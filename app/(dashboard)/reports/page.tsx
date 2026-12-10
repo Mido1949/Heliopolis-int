@@ -423,7 +423,7 @@ export default function ReportsPage() {
   };
 
   // ── Per-user report download ───────────────────────────────────────────────
-  // The API builds the CSV server-side with the service role, so a leader can
+  // The API builds the Excel file server-side with the service role, so a leader can
   // pull a team member's rows without needing read policies for them here.
   const handleUserExport = async () => {
     if (!userExportId) return;
@@ -443,7 +443,7 @@ export default function ReportsPage() {
       const a = document.createElement('a');
       a.href = url;
       const who = profiles.find(p => p.id === userExportId)?.name || 'user';
-      a.download = `${who}-${from}_${to}.csv`;
+      a.download = `${who}-${from}_${to}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -1070,7 +1070,7 @@ export default function ReportsPage() {
         icon={<Users className="w-5 h-5" />}
       >
         <p className="text-sm text-slate-600 mb-4">
-          تقرير كامل لموظف واحد: ملخص أرقامه · كل العملاء المسندين له · مكالماته · عروض الأسعار اللي عملها.
+          ملف Excel لموظف واحد: أرقامه يوم بيوم · ملخص وتحليل يوم سحب التقرير · مكالماته باسم العميل · العملاء اللي اشتغل عليهم في الفترة.
           بيستخدم نفس الفترة المختارة فوق ({exportRange[0].format('DD/MM/YYYY')} — {exportRange[1].format('DD/MM/YYYY')}).
         </p>
 

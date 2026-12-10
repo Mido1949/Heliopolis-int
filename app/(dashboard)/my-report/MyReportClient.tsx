@@ -81,7 +81,7 @@ export default function MyReportClient() {
   useEffect(() => { void load(date); }, [load, date]);
 
   /**
-   * Same CSV an admin pulls from /reports, scoped to this user and this day.
+   * Same Excel report an admin pulls from /reports, scoped to this user and this day.
    * /api/reports/user lets a non-leader through only for their own id.
    */
   const download = useCallback(async () => {
@@ -95,7 +95,7 @@ export default function MyReportClient() {
       const href = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = href;
-      a.download = `my-report-${date}.csv`;
+      a.download = `my-report-${date}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
