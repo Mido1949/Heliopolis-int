@@ -6,9 +6,11 @@
 // (Events Manager → dataset → Settings → Conversions API → Generate token).
 // Runs daily (vercel.json) and on demand:
 //   curl -H "Authorization: Bearer $CRON_SECRET" https://loomark.vercel.app/api/meta/crm-sync
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { serviceClient } from '@/lib/supabase/service';
 import { verifyCronAuth, withCronAlert } from '@/lib/cron/guard';
+import { normalizePhone } from '@/lib/phone';
 import {
   buildStageEvent, serializeBody, sendInHalves, MAX_EVENT_AGE_MS,
   INVALID_LEAD_SUBCODE, INVALID_LEAD_STAGE, type CapiEvent, type CrmLead, type PostResult,
@@ -36,7 +38,7 @@ async function handle(request: NextRequest) {
 
   const { data: leads, error } = await sb
     .from('leads')
-    .select('id, meta_lead_id, pipeline_stage, stage_timestamps, updated_at')
+    .select('id, meta_lead_id, pipeline_stage, stage_timestamps, updated_at, phone')
     .not('meta_lead_id', 'is', null)
     .not('pipeline_stage', 'is', null)
     .is('archived_at', null)
@@ -53,7 +55,9 @@ async function handle(request: NextRequest) {
 
   const batch: { leadId: string; stage: string; event: CapiEvent }[] = [];
   for (const l of leads || []) {
-    const event = buildStageEvent(l as unknown as CrmLead);
+    const e164 = normalizePhone((l.phone as string | null) || '');
+    const phone_sha256 = e164 ? createHash('sha256').update(e164).digest('hex') : null;
+    const event = buildStageEvent({ ...(l as unknown as CrmLead), phone_sha256 });
     if (!event || refused.has(l.id) || sent.has(`${l.id}:${event.event_name}`)) continue;
     batch.push({ leadId: l.id as string, stage: event.event_name, event });
   }

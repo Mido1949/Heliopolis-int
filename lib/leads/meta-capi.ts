@@ -15,13 +15,15 @@ export interface CrmLead {
   pipeline_stage: string | null;
   stage_timestamps: Record<string, string> | null;
   updated_at: string;
+  /** SHA-256 hex of the phone in E.164 digits (no +), as Meta asks for `ph`. */
+  phone_sha256?: string | null;
 }
 
 export interface CapiEvent {
   event_name: string;
   event_time: number;
   action_source: 'system_generated';
-  user_data: { lead_id: string };
+  user_data: { lead_id: string; ph?: string[] };
   custom_data: { event_source: 'crm'; lead_event_source: string };
 }
 
@@ -43,9 +45,17 @@ export function buildStageEvent(lead: CrmLead, now: number = Date.now()): CapiEv
     event_name: stage,
     event_time: eventTime,
     action_source: 'system_generated',
-    user_data: { lead_id: lead.meta_lead_id },
+    // The hashed phone lets Meta match the lead even when the lead id alone
+    // doesn't (Event Match Quality was 0 with the lead id only).
+    user_data: isSha256Hex(lead.phone_sha256)
+      ? { lead_id: lead.meta_lead_id, ph: [lead.phone_sha256] }
+      : { lead_id: lead.meta_lead_id },
     custom_data: { event_source: 'crm', lead_event_source: 'HelioMax CRM' },
   };
+}
+
+export function isSha256Hex(v: string | null | undefined): v is string {
+  return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 }
 
 /** Meta leadgen ids are plain digits (int64, up to 19 digits). */
