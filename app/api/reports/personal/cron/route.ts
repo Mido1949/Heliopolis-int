@@ -52,7 +52,7 @@ async function handle(request: NextRequest) {
       const data = await getPersonalReportData(p.id, today);
       await createNotification(
         p.id,
-        `📊 تقريرك الشخصي جاهز (Personal report ready) — ${today}`,
+        `📊 تقريرك اليومي جاهز — ${today}. افتح «تقريري» ونزّل ملف الـExcel`,
         undefined,
         { type: 'personal_report', data: data as unknown as Record<string, unknown> }
       );

@@ -81,7 +81,9 @@ export default function MyReportClient() {
   useEffect(() => { void load(date); }, [load, date]);
 
   /**
-   * Same Excel report an admin pulls from /reports, scoped to this user and this day.
+   * Same Excel report an admin pulls from /reports, scoped to this user: the
+   * 14 days up to the chosen day, with that day's summary and analysis. This is
+   * the file the team sends to management after the afternoon notification.
    * /api/reports/user lets a non-leader through only for their own id.
    */
   const download = useCallback(async () => {
@@ -89,7 +91,7 @@ export default function MyReportClient() {
     setExporting(true);
     setExportError(null);
     try {
-      const res = await fetch(`/api/reports/user?userId=${user.id}&from=${date}&to=${date}`);
+      const res = await fetch(`/api/reports/user?userId=${user.id}&from=${shiftDate(date, -13)}&to=${date}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       const href = URL.createObjectURL(blob);
@@ -129,15 +131,15 @@ export default function MyReportClient() {
             <button
               onClick={download}
               disabled={exporting || !user?.id}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
-              title="نزّل تقرير اليوم ده كملف CSV"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D2137] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+              title="ملف Excel: آخر ١٤ يوم يوم بيوم، وملخص وتحليل اليوم ده"
             >
               {exporting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              تحميل التقرير
+              تحميل التقرير (Excel)
             </button>
             <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
               <button
