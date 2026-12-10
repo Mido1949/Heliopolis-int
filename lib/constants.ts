@@ -74,8 +74,12 @@ export const PIPELINE_ZONES = [
 // NO_RESPONSE, INTERESTED, PRICING, POSTPONED) stay valid in the type and the
 // DB check so old writers can't fail silently, but no lead sits in them and
 // the UI no longer offers them.
+// 2026-12-10 (Mido): NO_RESPONSE is back in the UI as «لم يرد بعد»: a lead the
+// team has called or messaged without a reply leaves NEW, so NEW only holds
+// leads nobody has tried yet.
 export const PIPELINE_STAGES = [
   { value: 'NEW',          labelAr: 'جديد',                emoji: '🆕', zone: 'tech',  color: '#1890FF' },
+  { value: 'NO_RESPONSE',  labelAr: 'لم يرد بعد',          emoji: '📵', zone: 'cs',    color: '#FA8C16' },
   { value: 'QUOTED',       labelAr: 'تم عمل عرض السعر',    emoji: '📤', zone: 'tech',  color: '#2F54EB' },
   { value: 'FOLLOW_UP',    labelAr: 'متابعة',              emoji: '📞', zone: 'cs',    color: '#16A34A' },
   { value: 'NEGOTIATION',  labelAr: 'تفاوض',               emoji: '🤝', zone: 'sales', color: '#FAAD14' },
@@ -84,7 +88,7 @@ export const PIPELINE_STAGES = [
 ] as const;
 
 export const ACTIVE_PIPELINE_STAGES: ReadonlyArray<typeof PIPELINE_STAGES[number]['value']> = [
-  'NEW', 'QUOTED', 'FOLLOW_UP', 'NEGOTIATION',
+  'NEW', 'NO_RESPONSE', 'QUOTED', 'FOLLOW_UP', 'NEGOTIATION',
 ];
 
 // Terminal stages carry no SLA urgency (deal is closed one way or another).

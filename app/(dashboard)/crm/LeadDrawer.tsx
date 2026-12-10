@@ -14,6 +14,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useOrg } from '@/context/OrgContext';
 import WhatsAppTemplateButton from './WhatsAppTemplateButton';
 import WhatsAppThread from './WhatsAppThread';
+import StageDetailsModal, { type StageDetails } from './StageDetailsModal';
+import { detailForStage } from '@/lib/leads/stageRules';
+import { statusForStage } from '@/lib/leads/stageStatus';
 import LeadFiles from './LeadFiles';
 import { listLeadFiles } from '@/lib/lead-files';
 import dayjs from 'dayjs';
@@ -94,6 +97,8 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
   const [nsDesc, setNsDesc] = useState('');
   const [nsDue, setNsDue] = useState<dayjs.Dayjs | null>(null);
   const [nsSaving, setNsSaving] = useState(false);
+  // A move to LOST / QUOTED / WON waits here until its detail is filled in.
+  const [pendingStage, setPendingStage] = useState<PipelineStage | null>(null);
 
   const fetchNextStep = useCallback(async () => {
     if (!lead) return;
@@ -493,14 +498,16 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
     }
   };
 
-  const changeStage = async (newStage: PipelineStage) => {
+  const changeStage = async (newStage: PipelineStage, details?: StageDetails) => {
     if (!canActDirectly || newStage === (lead.pipeline_stage || 'NEW')) return;
+    if (detailForStage(newStage) && !details) { setPendingStage(newStage); return; }
     const now = new Date().toISOString();
     const stage_timestamps = { ...((lead.stage_timestamps as Record<string, string>) || {}), [newStage]: now };
     const { error } = await supabase.from('leads')
-      .update({ pipeline_stage: newStage, stage_timestamps, updated_at: now })
+      .update({ pipeline_stage: newStage, status: statusForStage(newStage), stage_timestamps, updated_at: now, ...details })
       .eq('id', lead.id);
     if (error) return message.error('فشل تحديث المرحلة');
+    setPendingStage(null);
     supabase.from('lead_activities').insert({
       lead_id: lead.id, user_id: user?.id, type: 'status_change',
       body: `${lead.pipeline_stage || 'NEW'} → ${newStage}`,
@@ -1150,6 +1157,13 @@ export default function LeadDrawer({ lead, open, onClose, onEdit, onAssigned }: 
             ),
           },
         ]}
+      />
+      <StageDetailsModal
+        stage={pendingStage}
+        leadName={lead.name}
+        initial={{ lost_reason: lead.lost_reason, deal_value: lead.deal_value }}
+        onCancel={() => setPendingStage(null)}
+        onConfirm={(d) => (pendingStage ? changeStage(pendingStage, d) : undefined)}
       />
     </Sheet>
   );

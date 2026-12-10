@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import type { CookieOptions } from '@supabase/ssr';
 import type { PipelineStage } from '@/types';
 import { statusForStage } from '@/lib/leads/stageStatus';
+import { stageMoveError } from '@/lib/leads/stageRules';
 
 const VALID_STAGES: PipelineStage[] = [
   'NEW','WELCOME_SENT','NO_RESPONSE','INTERESTED','PRICING','QUOTED',
@@ -36,23 +37,22 @@ export async function PATCH(
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  let body: { pipeline_stage?: PipelineStage; deal_value?: number | null };
+  let body: { pipeline_stage?: PipelineStage; deal_value?: number | null; lost_reason?: string | null };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const { pipeline_stage, deal_value } = body;
+  const { pipeline_stage, deal_value, lost_reason } = body;
   if (!pipeline_stage || !VALID_STAGES.includes(pipeline_stage)) {
     return NextResponse.json({ error: 'Invalid pipeline_stage' }, { status: 400 });
   }
 
-  if (pipeline_stage === 'WON' && (deal_value === null || deal_value === undefined)) {
-    return NextResponse.json(
-      { error: 'deal_value is required when moving to WON' },
-      { status: 400 }
-    );
+  // LOST needs a reason; QUOTED and WON need a value (lib/leads/stageRules).
+  const ruleError = stageMoveError(pipeline_stage, { deal_value, lost_reason });
+  if (ruleError) {
+    return NextResponse.json({ error: ruleError }, { status: 400 });
   }
 
   // Fetch current lead to merge stage_timestamps
@@ -77,8 +77,11 @@ export async function PATCH(
     stage_timestamps,
     updated_at: now,
   };
-  if (pipeline_stage === 'WON') {
+  if (pipeline_stage === 'WON' || pipeline_stage === 'QUOTED') {
     update.deal_value = deal_value;
+  }
+  if (pipeline_stage === 'LOST') {
+    update.lost_reason = lost_reason;
   }
   if (pipeline_stage === 'WELCOME_SENT' || pipeline_stage === 'NEGOTIATION') {
     update.last_contact_date = now;

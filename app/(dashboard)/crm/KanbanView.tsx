@@ -11,6 +11,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useOrg } from '@/context/OrgContext';
 import WhatsAppTemplateButton from './WhatsAppTemplateButton';
 import { crmScopeClass } from './ui';
+import StageDetailsModal, { type StageDetails } from './StageDetailsModal';
+import { detailForStage } from '@/lib/leads/stageRules';
+import { statusForStage } from '@/lib/leads/stageStatus';
 
 const sourceLabel = (v?: string) => LEAD_SOURCES.find((s) => s.value === v)?.labelAr || v || '';
 
@@ -52,6 +55,8 @@ export default function KanbanView({ search, country, restrictToUserId, filters,
   const { currentOrgId } = useOrg();
   const supabase = createClient();
   const [pendingWon, setPendingWon] = useState<{ leadId: string; fromStage: string } | null>(null);
+  // A drop on LOST / QUOTED waits here until its reason or value is filled in.
+  const [pendingMove, setPendingMove] = useState<{ leadId: string; fromStage: string; newStage: PipelineStage } | null>(null);
   const [dealValue, setDealValue] = useState<number | null>(null);
   const [dealName, setDealName] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
@@ -178,14 +183,23 @@ export default function KanbanView({ search, country, restrictToUserId, filters,
       return;
     }
 
+    if (detailForStage(newStage)) {
+      setPendingMove({ leadId, fromStage: source.droppableId, newStage });
+      return;
+    }
+    await applyMove(leadId, source.droppableId, newStage);
+  };
+
+  const applyMove = async (leadId: string, fromStage: string, newStage: PipelineStage, details?: StageDetails) => {
     const now = new Date().toISOString();
-    const moved = lead;
+    const moved = leads.find((l) => l.id === leadId);
     const stage_timestamps = { ...(moved?.stage_timestamps || {}), [newStage]: now };
 
     const { error } = await supabase.from('leads')
-      .update({ pipeline_stage: newStage, stage_timestamps, updated_at: now })
+      .update({ pipeline_stage: newStage, status: statusForStage(newStage), stage_timestamps, updated_at: now, ...details })
       .eq('id', leadId);
     if (error) { message.error('فشل تحديث المرحلة'); return; }
+    setPendingMove(null);
 
     supabase.from('lead_activities').insert({
       lead_id: leadId,
@@ -194,7 +208,7 @@ export default function KanbanView({ search, country, restrictToUserId, filters,
       body: `${moved?.pipeline_stage || 'NEW'} → ${newStage}`,
       org_id: moved?.org_id ?? currentOrgId,
     });
-    refreshStages([source.droppableId, newStage]);
+    refreshStages([fromStage, newStage]);
   };
 
   const confirmWon = async () => {
@@ -208,7 +222,7 @@ export default function KanbanView({ search, country, restrictToUserId, filters,
     const stage_timestamps = { ...(moved?.stage_timestamps || {}), WON: now };
 
     const { error } = await supabase.from('leads')
-      .update({ pipeline_stage: 'WON', stage_timestamps, updated_at: now, deal_value: dealValue })
+      .update({ pipeline_stage: 'WON', status: statusForStage('WON'), stage_timestamps, updated_at: now, deal_value: dealValue })
       .eq('id', pendingWon.leadId);
     if (error) {
       message.error('فشل تحديث المرحلة');
@@ -352,6 +366,12 @@ export default function KanbanView({ search, country, restrictToUserId, filters,
         </div>
       </DragDropContext>
 
+      <StageDetailsModal
+        stage={pendingMove?.newStage ?? null}
+        leadName={leads.find((l) => l.id === pendingMove?.leadId)?.name}
+        onCancel={() => setPendingMove(null)}
+        onConfirm={(d) => (pendingMove ? applyMove(pendingMove.leadId, pendingMove.fromStage, pendingMove.newStage, d) : undefined)}
+      />
       <Modal
         title="تم الفوز — أدخل قيمة الصفقة (Won — enter deal value)"
         open={!!pendingWon}

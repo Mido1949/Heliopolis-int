@@ -9,6 +9,9 @@ import { useOrg } from '@/context/OrgContext';
 import { PIPELINE_STAGES, slaColor, stageAgeDays } from '@/lib/constants';
 import type { Lead, PipelineStage } from '@/types';
 import WhatsAppTemplateButton from '../crm/WhatsAppTemplateButton';
+import StageDetailsModal, { type StageDetails } from '../crm/StageDetailsModal';
+import { detailForStage } from '@/lib/leads/stageRules';
+import { statusForStage } from '@/lib/leads/stageStatus';
 
 interface NextStep {
   id: string;
@@ -42,6 +45,8 @@ export default function MyDayList({ onOpen, reloadToken = 0 }: MyDayListProps) {
   const [items, setItems] = useState<MyDayItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // A move to LOST / QUOTED / WON waits here until its detail is filled in.
+  const [pending, setPending] = useState<{ lead: Lead; stage: PipelineStage } | null>(null);
 
   const fetchMyDay = useCallback(async () => {
     if (!user) return;
@@ -105,15 +110,17 @@ export default function MyDayList({ onOpen, reloadToken = 0 }: MyDayListProps) {
 
   // Inline advance-stage — the current user is the owner, so this is allowed
   // (mirrors the drawer's manual stage change + activity log). No auto-move.
-  const advanceStage = async (lead: Lead, newStage: PipelineStage) => {
+  const advanceStage = async (lead: Lead, newStage: PipelineStage, details?: StageDetails) => {
+    if (detailForStage(newStage) && !details) { setPending({ lead, stage: newStage }); return; }
     setBusyId(lead.id);
     try {
       const nowIso = new Date().toISOString();
       const stage_timestamps = { ...((lead.stage_timestamps as Record<string, string>) || {}), [newStage]: nowIso };
       const { error } = await supabase.from('leads')
-        .update({ pipeline_stage: newStage, stage_timestamps, updated_at: nowIso })
+        .update({ pipeline_stage: newStage, status: statusForStage(newStage), stage_timestamps, updated_at: nowIso, ...details })
         .eq('id', lead.id);
       if (error) { message.error('فشل تحديث المرحلة'); return; }
+      setPending(null);
       supabase.from('lead_activities').insert({
         lead_id: lead.id, user_id: user?.id, type: 'status_change',
         body: `${lead.pipeline_stage || 'NEW'} → ${newStage}`,
@@ -213,6 +220,13 @@ export default function MyDayList({ onOpen, reloadToken = 0 }: MyDayListProps) {
           </div>
         );
       })}
+      <StageDetailsModal
+        stage={pending?.stage ?? null}
+        leadName={pending?.lead.name}
+        initial={{ lost_reason: pending?.lead.lost_reason, deal_value: pending?.lead.deal_value }}
+        onCancel={() => setPending(null)}
+        onConfirm={(d) => (pending ? advanceStage(pending.lead, pending.stage, d) : undefined)}
+      />
     </div>
   );
 }

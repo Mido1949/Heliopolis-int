@@ -5,6 +5,7 @@ import type { CookieOptions } from '@supabase/ssr';
 import { createNotification } from '@/lib/notifications/in-app';
 import type { PipelineStage } from '@/types';
 import { statusForStage } from '@/lib/leads/stageStatus';
+import { stageMoveError } from '@/lib/leads/stageRules';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +62,7 @@ export async function POST(request: NextRequest) {
     action?: 'claim' | 'assign' | 'advance';
     assigned_to_user?: string;
     pipeline_stage?: PipelineStage;
+    lost_reason?: string;
   };
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 }); }
 
@@ -88,6 +90,15 @@ export async function POST(request: NextRequest) {
   }
   if (action === 'advance' && (!body.pipeline_stage || !VALID_STAGES.includes(body.pipeline_stage))) {
     return NextResponse.json({ error: 'valid pipeline_stage is required for advance' }, { status: 400 });
+  }
+  // Quote and deal values differ per lead, so QUOTED / WON are never bulk moves;
+  // a bulk LOST carries one reason for every lead.
+  if (action === 'advance' && (body.pipeline_stage === 'QUOTED' || body.pipeline_stage === 'WON')) {
+    return NextResponse.json({ error: 'عرض السعر والمكسب بيتنقلوا ليد ليد عشان القيمة' }, { status: 400 });
+  }
+  if (action === 'advance') {
+    const err = stageMoveError(body.pipeline_stage!, { lost_reason: body.lost_reason });
+    if (err) return NextResponse.json({ error: err }, { status: 400 });
   }
 
   // Fetch the target leads once.
@@ -148,7 +159,10 @@ export async function POST(request: NextRequest) {
         const stage_timestamps = { ...(lead.stage_timestamps || {}), [newStage]: now };
         const { error } = await supabase
           .from('leads')
-          .update({ pipeline_stage: newStage, status: statusForStage(newStage), stage_timestamps, updated_at: now })
+          .update({
+            pipeline_stage: newStage, status: statusForStage(newStage), stage_timestamps, updated_at: now,
+            ...(newStage === 'LOST' ? { lost_reason: body.lost_reason } : {}),
+          })
           .eq('id', id);
         if (error) { results.push({ id, status: 'error', error: error.message }); continue; }
         await supabase.from('lead_activities').insert({

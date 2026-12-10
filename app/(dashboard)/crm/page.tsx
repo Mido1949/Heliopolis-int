@@ -14,7 +14,7 @@ import {
   Plus, Search, Users, Upload, AlarmClock, MoreHorizontal, MessageCircle, Phone, ChevronRight, ChevronLeft, CheckSquare,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { LEAD_SOURCES, PIPELINE_STAGES, REGIONS } from '@/lib/constants';
+import { LEAD_SOURCES, PIPELINE_STAGES, REGIONS, LOST_REASONS } from '@/lib/constants';
 import { getWhatsAppUrl } from '@/lib/utils';
 import type { Lead } from '@/types';
 import LeadDrawer from './LeadDrawer';
@@ -75,6 +75,7 @@ export default function CRMPage() {
   const [owners, setOwners] = useState<{ id: string; name: string }[]>([]);
   const [bulkAssignUser, setBulkAssignUser] = useState('');
   const [bulkStage, setBulkStage] = useState('');
+  const [bulkLostReason, setBulkLostReason] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
@@ -329,10 +330,21 @@ export default function CRMPage() {
               <span className="w-px h-6" style={{ background: 'var(--crm-line)' }} />
               <select className="crm-input" value={bulkStage} onChange={(e) => setBulkStage(e.target.value)}>
                 <option value="">نقل لمرحلة…</option>
-                {PIPELINE_STAGES.map((s) => <option key={s.value} value={s.value}>{s.labelAr}</option>)}
+                {/* Quote and deal values differ per lead, so QUOTED / WON are moved one by one. */}
+                {PIPELINE_STAGES.filter((s) => s.value !== 'QUOTED' && s.value !== 'WON')
+                  .map((s) => <option key={s.value} value={s.value}>{s.labelAr}</option>)}
               </select>
-              <button className="crm-btn crm-btn-soft crm-btn-sm" disabled={!bulkStage || bulkBusy}
-                onClick={() => runBulk('advance', { pipeline_stage: bulkStage })}>نقل</button>
+              {bulkStage === 'LOST' && (
+                <select className="crm-input" value={bulkLostReason} onChange={(e) => setBulkLostReason(e.target.value)}>
+                  <option value="">سبب الخسارة…</option>
+                  {LOST_REASONS.map((r) => <option key={r.value} value={r.value}>{r.labelAr}</option>)}
+                </select>
+              )}
+              <button className="crm-btn crm-btn-soft crm-btn-sm"
+                disabled={!bulkStage || bulkBusy || (bulkStage === 'LOST' && !bulkLostReason)}
+                onClick={() => runBulk('advance', bulkStage === 'LOST'
+                  ? { pipeline_stage: bulkStage, lost_reason: bulkLostReason }
+                  : { pipeline_stage: bulkStage })}>نقل</button>
             </>
           )}
         </div>
