@@ -176,6 +176,10 @@ became in the CRM. You add only the spend:
 - `changing`: only things actually being edited or renewed.
 - `next`: ordered by priority, at most 9 rows.
 
+## Excluded topics
+
+- Never mention Omneky, Google Cloud, or card/payment/billing items anywhere in the report (decisions, next, where_we_stand, tomorrow_goal). Mido removed them on 2026-12-14. Drop them even if yesterday's report.json still has them.
+
 ## Standing context
 
 - HelioMax Egypt sells VRF and central air conditioning. Sales target: 10 million
